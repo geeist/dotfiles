@@ -63,6 +63,12 @@ export GOPATH="$HOME/go"
 export GOBIN="$GOPATH/bin"
 export PATH="$PATH:$GOBIN"
 
+# Rust: Homebrew's rustup is keg-only, so its proxies (cargo, rustc,
+# rust-analyzer, ...) are not linked. They follow a project's rust-toolchain.toml.
+if [[ -d /opt/homebrew/opt/rustup/bin ]]; then
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+fi
+
 # Bun
 export BUN_INSTALL="$HOME/.bun"
 export PATH="$BUN_INSTALL/bin:$PATH"
