@@ -1,5 +1,6 @@
 # programming languages
 brew "go"
+brew "rustup"
 
 # tooling
 brew "eza"                              # Modern ls replacement
