@@ -56,7 +56,8 @@
 	pf = push --force-with-lease
 	lg = log --graph --abbrev-commit --pretty=format:'%C(yellow)%h%C(reset) %C(blue)%an%C(reset) %s %C(green)(%ar)%C(reset)%C(red)%d%C(reset)'
 
-# Personal-identity overrides. Add more gitdir patterns here as needed.
+# Personal-identity overrides. Put more identity scopes in ~/.gitconfig
+# (the local layer), not here. See local/gitconfig.example.
 [includeIf "gitdir:~/Developer/personal/"]
 	path = ~/.config/git/identity.personal
 [includeIf "gitdir:~/Developer/dotfiles/"]
