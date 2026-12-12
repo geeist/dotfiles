@@ -95,7 +95,7 @@ Machine-specific, private and generated files stay outside the repo:
 - **`install.sh`, `recon`, `lib/common.sh` and `macos/defaults.sh` run with `/bin/bash` 3.2.** Use newline or space lists: no associative arrays, `mapfile`, `read -i` or `${x,,}`. Under `set -u`, `"${a[@]}"` of an empty array fails.
 - **Loops read lists from fd 3** when the body reads stdin: the questions in `machine_setup`, and `ssh-keygen` (passphrase) in `install_git_identities`.
 - **`ls`, `la`, `ll`, `tree` and `lt` are functions** in `zsh/aliases.sh`. eza 0.23 reads file names from stdin when stdin is not a terminal, so in an agent's shell it waits forever. The functions run eza only when `[[ -t 0 ]]`, else `command ls` or `command tree`. An alias cannot make this check.
-- **Plugin order in `zsh/.zshrc`:** `zsh-syntax-highlighting` comes after `zsh-autosuggestions` and after each new plugin that adds ZLE widgets.
+- **Plugin order in `zsh/.zshrc`:** `zsh-syntax-highlighting` comes after `zsh-autosuggestions` and after each new plugin that adds ZLE widgets. `zsh-completions` is not in `plugins`: its `src` folder goes into `fpath` before `source $ZSH/oh-my-zsh.sh`. As a plugin, it adds the folder after `compinit`, and its completions do not load.
 - **Two `TERM`/`COLORTERM` exports** are in `zsh/.zshrc` (Ghostty block and environment block). They are the same and do no harm. Check both blocks before you change one.
 - **PATH order:** `zsh/.zshrc` loads `brew shellenv` first, so the entries added later (fnm's Node, rustup, Bun) come before `/opt/homebrew/bin`. It adds the Ghostty CLI from `/Applications/Ghostty.app/Contents/MacOS` (the cask location).
 

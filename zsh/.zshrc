@@ -18,8 +18,12 @@ plugins=(
   aws
   zsh-autosuggestions
   zsh-syntax-highlighting
-  zsh-completions
 )
+
+# zsh-completions is not a plugin in the list above: as a plugin, it adds its
+# src folder to fpath after compinit, so compinit never sees the completions.
+# Its README says to add the folder here, before Oh My Zsh runs compinit.
+fpath+=("${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-completions/src")
 
 # Load Oh My Zsh
 source $ZSH/oh-my-zsh.sh
