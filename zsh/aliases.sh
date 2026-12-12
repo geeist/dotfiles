@@ -55,32 +55,6 @@ alias cs='colima start'
 alias cstop='colima stop'
 alias cstat='colima status'
 
-# Claude Code
-# Start a cockpit orchestrator in this Herdr tab: the topic is the space's name ("cockpit": all open topics).
-# The tab is renamed "orchestrator", so the cockpit's SessionStart hook re-briefs it after /clear and compaction.
-# It runs the newest Opus model at effort xhigh; --fable runs the newest Fable model instead.
-claudeorch() {
-  local cockpit="$HOME/Developer/cockpit" model=opus brief tab
-  while (( $# )); do
-    case $1 in
-      --fable) model=fable ;;
-      *) echo "claudeorch: unknown option $1 (usage: claudeorch [--fable])" >&2; return 2 ;;
-    esac
-    shift
-  done
-  brief=$("$cockpit/bin/orchestrator-brief") || return
-  tab=$(herdr-app ls 2>/dev/null | jq -r --arg a "$HC_TERMINAL_ID" \
-    '.spaces[].tabs[] | select(any(.terminals[]; .terminal == $a)) | "\(.id) \(.name)"')
-  if [[ -z $tab ]]; then
-    echo "claudeorch: tab not found, so it keeps its name; /clear will not re-brief" >&2
-  elif [[ ${tab#* } != (orchestrator|coordinator) ]]; then
-    herdr-app do tab.rename --id "${tab%% *}" --name orchestrator >/dev/null ||
-      echo "claudeorch: could not rename the tab" >&2
-  fi
-  # "fable" and "opus" are the CLI's aliases for the newest model of each family, so no version is pinned here.
-  cd "$cockpit" && claude --model "$model" --effort xhigh "$brief"
-}
-
 # Kubernetes shortcuts
 alias k='kubectl'
 alias kgp='kubectl get pods -o wide'

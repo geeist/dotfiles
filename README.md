@@ -44,7 +44,7 @@ The repo has no names, e-mail addresses or keys: these are in the machine file. 
 | --- | --- | --- |
 | Packages | `homebrew/<group>.Brewfile` | Remove what you do not use. A new file is a new group. |
 | Shell | `zsh/.zshrc` | Oh My Zsh plugins, the Go, Rust, Bun and fnm paths, the Colima `DOCKER_HOST`. |
-| Aliases | `zsh/aliases.sh` | `claudeorch` needs the author's `~/Developer/cockpit` and Herdr. Delete it. |
+| Aliases | `zsh/aliases.sh` | Docker, Colima and kubectl shortcuts, and `developer` (`cd ~/Developer`). Keep what you use. |
 | Terminal | `rex/init.lua` | Rex key bindings. It has none yet. Rex keeps the theme and the font in its Settings window, not in the repo. |
 | Prompt | `starship/starship.toml` | It has only `command_timeout`. Add your Starship modules. |
 | Editor | `zed/settings.json` | Zed has no include file, so the whole file is shared. Keep private values out. |

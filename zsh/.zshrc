@@ -51,7 +51,7 @@ if command -v fnm >/dev/null 2>&1; then
   eval "$(fnm env --use-on-cd --shell zsh)"
 fi
 
-# User commands: some apps and tools put their commands here (for example Herdr's hc)
+# User commands: some apps and tools put their commands here
 export PATH="$PATH:$HOME/.local/bin"
 
 # Colima docker socket (for tools that ignore docker contexts, e.g. testcontainers)
