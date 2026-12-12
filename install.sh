@@ -309,18 +309,19 @@ install_local_files() {
   copy_if_missing "$SCRIPT_DIR/local/Brewfile.local.example"       "$BREWFILE_LOCAL"
 }
 
-# Tool installers (pipx, Atuin, ...) append lines to ~/.zshrc or write with
-# `git config --global`. Those paths can be symlinks into this repo, so the lines
-# end up in tracked files. Only warn; change nothing.
-warn_repo_changes() {
-  local changed
-  changed="$(git -C "$SCRIPT_DIR" diff --name-only HEAD -- 2>/dev/null)" || return 0
-  [ -n "$changed" ] || return 0
-  print_warning "Tracked files in $SCRIPT_DIR have uncommitted changes:"
-  echo "$changed" | sed 's/^/  /'
-  print_warning "If a tool installer added lines there, move them into the local layer"
-  print_warning "(~/.zshrc.local, ~/.gitconfig, ~/.config/ghostty/config.local, ~/.config/homebrew/Brewfile.local)"
-  print_warning "and restore the file with: git -C $SCRIPT_DIR restore <file>"
+# recon compares the Mac with the repo and the machine file, and changes nothing.
+# Its differences are a report, not an install error: install.sh still returns 0.
+# recon also reports the Brewfile drift and tracked files with uncommitted changes.
+run_recon() {
+  print_status "Comparing this Mac with the repo (./recon)..."
+  local rc=0
+  "$SCRIPT_DIR/recon" || rc=$?
+  case "$rc" in
+    0) ;;
+    1) print_warning "recon found differences: see the lines above. Run ./recon again after a fix." ;;
+    *) print_warning "recon stopped with exit $rc." ;;
+  esac
+  return 0
 }
 
 install_zsh_config() {
@@ -515,35 +516,15 @@ brew_sync() {
   print_status "Installing Homebrew packages: ${from% }..."
   brewfiles | brew bundle install --file=-
 
-  brew_drift
+  [ "$CLEANUP" -eq 0 ] || brew_cleanup
 }
 
-# The drift report and --cleanup read the same text as brew_sync (from stdin), so
-# packages from the selected groups and the local Brewfile never count as drift
-# and --cleanup never uninstalls them.
-brew_drift() {
-  if [ "$CLEANUP" -eq 1 ]; then
-    print_status "Removing packages that are in no Brewfile..."
-    brewfiles | brew bundle cleanup --force --file=-
-    return
-  fi
-
-  local out drift
-  out="$(brewfiles | brew bundle cleanup --file=- 2>&1)" || true
-  # Keep only the "Would uninstall ..." sections; drop brew cache cleanup noise.
-  drift="$(echo "$out" | awk '
-    /^Would uninstall (formulae|casks|taps):/ { capture=1; print; next }
-    /^Would `brew cleanup`/ || /^==>/ { capture=0 }
-    capture { print }
-  ')"
-
-  if [ -z "$drift" ]; then
-    print_status "Brewfile in sync"
-  else
-    print_warning "Brewfile drift detected:"
-    echo "$drift"
-    print_warning "Run './install.sh --cleanup' to uninstall these."
-  fi
+# --cleanup reads the same text as brew_sync (from stdin), so it never uninstalls
+# a package of the selected groups or the local Brewfile. recon reports the same
+# drift without --force (check 12).
+brew_cleanup() {
+  print_status "Removing packages that are in no Brewfile..."
+  brewfiles | brew bundle cleanup --force --file=-
 }
 
 install_zsh_plugins() {
@@ -588,6 +569,7 @@ main() {
         echo "             the defaults. The old file is kept as machine.conf.bak.<epoch>."
         echo "  --cleanup  Uninstall Homebrew packages that are in no Brewfile of this Mac:"
         echo "             core, the groups in the machine file, ~/.config/homebrew/Brewfile.local."
+        echo "At the end, install.sh runs ./recon, which reports the remaining differences."
         exit 0
         ;;
       *)
@@ -620,7 +602,7 @@ main() {
   print_success "All dotfiles installed successfully!"
   print_warning "Restart your terminal to apply changes."
 
-  warn_repo_changes
+  run_recon
 }
 
 # Run main only when this file is executed. When a shell sources it, it only
