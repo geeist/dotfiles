@@ -1,0 +1,53 @@
+# ~/.config/dotfiles/machine.conf: the facts of this Mac (package groups, git
+# identities). This file is not in the repo.
+#
+# Where:   ~/.config/dotfiles/machine.conf. On the first run, install.sh asks some
+#          questions and writes this file. `./install.sh --setup` asks again (the
+#          current values are the defaults) and keeps the old file as
+#          machine.conf.bak.<epoch>.
+# Without a terminal: copy this example there, change the values, then run ./install.sh.
+# Format:  git config. Read a value: git config -f ~/.config/dotfiles/machine.conf --get git.default
+#
+# All values below are placeholders.
+
+# Package groups: one line for each homebrew/<group>.Brewfile that this Mac
+# installs. core is always installed and is not in this file.
+[packages]
+	group = dev
+	group = cloud
+	group = ai
+	group = apps
+
+# git.default: the label of the identity for all folders without an identity of
+# their own. git.sign: sign commits and tags with SSH (default true).
+[git]
+	default = work
+	sign = true
+
+# One section for each identity. A label has lowercase letters, digits and - only.
+# email:      required.
+# name:       required for the default identity. Optional for the others (git then
+#             uses the name of the default identity).
+# signingKey: path of a public key. Default: the key of the default identity.
+# sshKey:     optional private key for push (becomes core.sshCommand).
+# folder:     one line for each folder (gitdir) that uses this identity. The default
+#             identity has no folder.
+[identity "work"]
+	name = Your Name
+	email = you@work.example
+	signingKey = ~/.ssh/id_ed25519.pub
+[identity "personal"]
+	email = you@home.example
+	folder = ~/Developer/personal/
+	folder = ~/Developer/dotfiles/
+[identity "side"]
+	email = you@side.example
+	signingKey = ~/.ssh/id_ed25519_side.pub
+	sshKey = ~/.ssh/id_ed25519_side
+	folder = ~/Developer/side/
+
+# Optional: Colima resources (CPU count, memory in GB). Without these keys,
+# install.sh uses the repo defaults below. install.sh asks no question for them.
+# [colima]
+# 	cpu = 8
+# 	memory = 16

@@ -2,3 +2,5 @@
 # install.sh backup that ends up in this folder. Templates end in .example.
 *.local
 *.bak.*
+# The machine file lives outside the repo too (~/.config/dotfiles/machine.conf).
+machine.conf

@@ -52,6 +52,243 @@ copy_if_missing() {
   print_success "Created $dst from local/$(basename "$src")"
 }
 
+# --- Machine file questions -----------------------------------------------------
+# machine_setup writes ~/.config/dotfiles/machine.conf (see lib/common.sh) from
+# answers on the terminal. It runs when the file is missing, or with --setup.
+
+DEFAULT_SIGNING_KEY='~/.ssh/id_ed25519.pub'
+MACHINE_TMP=""
+
+# ask VAR PROMPT [DEFAULT [SHOWN]]: reads one answer from stdin into VAR. Enter
+# gives DEFAULT. The prompt shows SHOWN (or DEFAULT) in brackets.
+ask() {
+  local __ask_prompt="$2" __ask_shown="${4-${3-}}" __ask_answer
+  [ -z "$__ask_shown" ] || __ask_prompt="$__ask_prompt [$__ask_shown]"
+  if ! read -r -p "$__ask_prompt: " __ask_answer; then
+    echo
+    print_error "No answer (end of input). $(tilde_path "$MACHINE_CONF") was not written."
+    exit 1
+  fi
+  [ -n "$__ask_answer" ] || __ask_answer="${3-}"
+  printf -v "$1" '%s' "$__ask_answer"
+}
+
+# ask_yes_no PROMPT DEFAULT: DEFAULT is y or n. Returns 0 for yes.
+ask_yes_no() {
+  local __yn_answer __yn_shown="y/N"
+  [ "$2" != y ] || __yn_shown="Y/n"
+  while :; do
+    ask __yn_answer "$1" "$2" "$__yn_shown"
+    case "$__yn_answer" in
+      [Yy] | [Yy][Ee][Ss]) return 0 ;;
+      [Nn] | [Nn][Oo]) return 1 ;;
+      *) print_warning "Answer y or n." ;;
+    esac
+  done
+}
+
+# ask_email VAR PROMPT [DEFAULT]
+ask_email() {
+  while :; do
+    ask "$1" "$2" "${3-}"
+    case "${!1}" in
+      ?*@?*) return 0 ;;
+      *) print_warning "Give an e-mail address." ;;
+    esac
+  done
+}
+
+# machine_add KEY VALUE: adds one line to the new machine file.
+machine_add() {
+  git config -f "$MACHINE_TMP" --add "$1" "$2"
+}
+
+# machine_ask_groups DEFAULT: shows the groups and adds the answer to the new file.
+machine_ask_groups() {
+  local group answer word chosen valid all
+  all=" $(available_groups | tr '\n' ' ')"
+  echo "Package groups (homebrew/<group>.Brewfile):"
+  while IFS= read -r group; do
+    printf '  %-6s %s\n' "$group" "$(group_summary "$group")"
+  done <<EOF
+$(available_groups)
+EOF
+  while :; do
+    ask answer "Extra package groups (core is always installed)" "$1"
+    chosen=" " valid=1
+    set -f
+    for word in $answer; do
+      case "$word" in
+        core | none) ;;
+        *)
+          case "$all" in
+            *" $word "*) case "$chosen" in *" $word "*) ;; *) chosen="$chosen$word " ;; esac ;;
+            *) print_warning "Unknown group: $word"; valid=0 ;;
+          esac
+          ;;
+      esac
+    done
+    set +f
+    [ "$valid" -eq 0 ] || break
+    print_warning "Give group names from the list, or none."
+  done
+  set -f
+  for word in $chosen; do machine_add packages.group "$word"; done
+  set +f
+}
+
+# machine_ask_identity LABEL SIGN: asks the keys of one folder identity and adds
+# them to the new file. The values in the current file are the defaults.
+machine_ask_identity() {
+  local label="$1" sign="$2" name email folders key ssh current folder
+  name="$(machine_get "identity.$label.name")"
+  ask_email email "E-mail for \"$label\"" "$(machine_get "identity.$label.email")"
+  folders="$(machine_get_all "identity.$label.folder" | tr '\n' ' ' | sed 's/ *$//')"
+  while :; do
+    ask folders "Folders for \"$label\" (space-separated)" "$folders"
+    [ -z "$folders" ] || break
+    print_warning "Give one folder or more."
+  done
+  key="$(machine_get "identity.$label.signingKey")"
+  if [ "$sign" = true ]; then
+    current="$key"
+    ask key "Signing key for \"$label\" (default: the key of the default identity)" "$current" "${current:-default key}"
+    case "$key" in default | "default key") key="" ;; esac
+  fi
+  current="$(machine_get "identity.$label.sshKey")"
+  ask ssh "SSH key for push for \"$label\" (none: the normal SSH setup)" "$current" "${current:-none}"
+  [ "$ssh" != none ] || ssh=""
+
+  [ -z "$name" ] || machine_add "identity.$label.name" "$name"
+  machine_add "identity.$label.email" "$email"
+  [ -z "$key" ] || machine_add "identity.$label.signingKey" "$key"
+  [ -z "$ssh" ] || machine_add "identity.$label.sshKey" "$ssh"
+  set -f
+  for folder in $folders; do
+    case "$folder" in */) ;; *) folder="$folder/" ;; esac
+    machine_add "identity.$label.folder" "$folder"
+  done
+  set +f
+}
+
+# machine_keep_other_keys: copies the keys that have no question (for example
+# colima.cpu) from the current machine file into the new file.
+machine_keep_other_keys() {
+  [ -f "$MACHINE_CONF" ] || return 0
+  local entry key value
+  while IFS= read -r -d '' entry; do
+    key="${entry%%$'\n'*}"
+    if [ "$key" = "$entry" ]; then value=true; else value="${entry#*$'\n'}"; fi
+    case "$key" in packages.* | git.* | identity.*) continue ;; esac
+    machine_add "$key" "$value"
+  done < <(git config -f "$MACHINE_CONF" -z --list 2>/dev/null || true)
+}
+
+machine_setup() {
+  local setup="$1" groups label name_answer email_answer sign key other new_label labels
+
+  if [ -f "$MACHINE_CONF" ] && ! git config -f "$MACHINE_CONF" --list >/dev/null 2>&1; then
+    print_error "$(tilde_path "$MACHINE_CONF") has a syntax error:"
+    git config -f "$MACHINE_CONF" --list 2>&1 >/dev/null | sed 's/^/  /' || true
+    [ "$setup" -eq 1 ] || { print_error "Correct the file, or run ./install.sh --setup."; exit 1; }
+  fi
+  if [ -f "$MACHINE_CONF" ] && [ "$setup" -eq 0 ]; then
+    print_status "Machine file: $(tilde_path "$MACHINE_CONF")"
+    return 0
+  fi
+  if [ ! -t 0 ]; then
+    if [ -f "$MACHINE_CONF" ]; then
+      print_error "--setup asks questions, so it needs a terminal."
+    else
+      print_error "No machine file $(tilde_path "$MACHINE_CONF"), and no terminal for the setup questions."
+      print_error "Copy $(tilde_path "$MACHINE_EXAMPLE") to $(tilde_path "$MACHINE_CONF"), edit it, then run ./install.sh again."
+    fi
+    exit 1
+  fi
+
+  if [ -f "$MACHINE_CONF" ]; then
+    print_status "Setup of $(tilde_path "$MACHINE_CONF"). The current values are in brackets: Enter keeps them."
+  else
+    print_status "No machine file yet. Answer the questions to write $(tilde_path "$MACHINE_CONF")."
+  fi
+  MACHINE_TMP="$(mktemp "${TMPDIR:-/tmp}/machine.conf.XXXXXX")"
+  trap 'rm -f "$MACHINE_TMP"' EXIT
+  printf '%s\n' \
+    "# ~/.config/dotfiles/machine.conf: this Mac only. Not in the repo." \
+    "# Written by install.sh. Edit it, then run ./install.sh. Or run ./install.sh --setup." \
+    "# All keys: local/machine.conf.example in the dotfiles repo." >"$MACHINE_TMP"
+
+  # 1. Package groups
+  if [ -f "$MACHINE_CONF" ]; then
+    groups="$(machine_groups | tr '\n' ' ')"
+  else
+    groups="$(available_groups | grep -vx core | tr '\n' ' ' || true)"
+  fi
+  groups="${groups% }"
+  machine_ask_groups "${groups:-none}"
+
+  # 2. to 4. The default identity: name, e-mail, signing
+  label="$(machine_get git.default default)"
+  ask name_answer "Your name" "$(machine_get "identity.$label.name")"
+  while [ -z "$name_answer" ]; do ask name_answer "Your name"; done
+  ask_email email_answer "Default e-mail (for all folders without an identity of their own)" \
+    "$(machine_get "identity.$label.email")"
+  sign=false
+  if ask_yes_no "Sign commits with SSH?" "$([ "$(machine_get_bool git.sign true)" = true ] && echo y || echo n)"; then
+    sign=true
+  fi
+  key="$(machine_get "identity.$label.signingKey")"
+  if [ "$sign" = true ]; then
+    ask key "Signing key" "${key:-$DEFAULT_SIGNING_KEY}"
+  fi
+  machine_add git.default "$label"
+  machine_add git.sign "$sign"
+  machine_add "identity.$label.name" "$name_answer"
+  machine_add "identity.$label.email" "$email_answer"
+  [ -z "$key" ] || machine_add "identity.$label.signingKey" "$key"
+  labels=" $label "
+
+  # 5. Folder identities: the current ones first, then new ones
+  while IFS= read -r other <&3; do
+    [ -n "$other" ] && [ "$other" != "$label" ] || continue
+    if ask_yes_no "Keep the identity \"$other\" ($(machine_get "identity.$other.email"))?" y; then
+      machine_ask_identity "$other" "$sign"
+      labels="$labels$other "
+    fi
+  done 3<<EOF
+$(machine_identities)
+EOF
+  while ask_yes_no "Add an identity for some folders?" n; do
+    while :; do
+      ask new_label "Label (lowercase letters, digits and -)"
+      case "$new_label" in
+        "" | *[!abcdefghijklmnopqrstuvwxyz0123456789-]*)
+          print_warning "Use lowercase letters, digits and - only."
+          continue
+          ;;
+      esac
+      case "$labels" in *" $new_label "*) print_warning "\"$new_label\" exists already." ;; *) break ;; esac
+    done
+    machine_ask_identity "$new_label" "$sign"
+    labels="$labels$new_label "
+  done
+  machine_keep_other_keys
+
+  # 6. Show the file, then write it
+  echo
+  sed 's/^/  /' "$MACHINE_TMP"
+  echo
+  if ! ask_yes_no "Write $(tilde_path "$MACHINE_CONF")?" y; then
+    print_warning "Not written. Nothing was installed."
+    exit 1
+  fi
+  mkdir -p "$(dirname "$MACHINE_CONF")"
+  [ ! -f "$MACHINE_CONF" ] || backup_file "$MACHINE_CONF"
+  mv "$MACHINE_TMP" "$MACHINE_CONF"
+  trap - EXIT
+  print_success "Wrote $(tilde_path "$MACHINE_CONF")"
+}
+
 # The local layer: one untracked file per tool, outside the repo, for items that
 # are machine-specific, private or experimental. The repo configs load them, or
 # the tool reads them natively. Existing files are never changed.
@@ -300,11 +537,16 @@ install_zsh_plugins() {
 
 main() {
   CLEANUP=0
+  local setup=0
   for arg in "$@"; do
     case "$arg" in
       --cleanup) CLEANUP=1 ;;
+      --setup) setup=1 ;;
       -h|--help)
-        echo "Usage: ./install.sh [--cleanup]"
+        echo "Usage: ./install.sh [--setup] [--cleanup]"
+        echo "  --setup    Ask the machine questions again (package groups, git identities)"
+        echo "             and write ~/.config/dotfiles/machine.conf. The current values are"
+        echo "             the defaults. The old file is kept as machine.conf.bak.<epoch>."
         echo "  --cleanup  Uninstall Homebrew packages that are in no Brewfile of this Mac:"
         echo "             core, the groups in the machine file, ~/.config/homebrew/Brewfile.local."
         exit 0
@@ -319,6 +561,7 @@ main() {
   print_status "Starting installation..."
 
   preflight
+  machine_setup "$setup"
 
   install_local_files
   brew_sync
