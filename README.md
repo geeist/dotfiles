@@ -4,7 +4,46 @@ macOS dotfiles for zsh, [Rex](https://www.superlogical.com/rex), git and [Homebr
 
 The configs are links into the repo, so the repo is the source of truth. Each Mac keeps its git identities and package groups in a machine file outside the repo. You can fork the repo without sharing those details.
 
+## New Mac
+
+On a new Mac, do these steps in this order, in one terminal window. On a Mac that has Homebrew, go to [Quick start](#quick-start).
+
+1. Install Homebrew. Your macOS user must be an administrator: the installer asks for your password. When they are missing, it also installs the Xcode Command Line Tools, which include git.
+
+   ```sh
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+   ```
+
+2. Put `brew` on the PATH of this terminal. Do not add the lines that Homebrew shows for `~/.zprofile`: after the install, `zsh/.zshrc` does this in each new shell.
+
+   ```sh
+   eval "$(/opt/homebrew/bin/brew shellenv)"
+   ```
+
+3. Clone the repo with its HTTPS URL. This Mac has no SSH key for your git host yet, so an SSH URL fails.
+
+   ```sh
+   git clone https://github.com/<you>/dotfiles.git ~/Developer/dotfiles
+   ```
+
+4. Run the installer, and answer its questions (see [Quick start](#quick-start), step 2).
+
+   ```sh
+   cd ~/Developer/dotfiles
+   ./install.sh
+   ```
+
+5. Upload each new public key to your git host, for authentication and signing. Then change the remote of the repo to SSH.
+
+   ```sh
+   git remote set-url origin git@github.com:<you>/dotfiles.git
+   ```
+
+6. Open Rex (the `core` group installs it) or a new terminal window. Then run `./recon` in the repo folder. It shows what is still different.
+
 ## Quick start
+
+On a new Mac, do the steps of [New Mac](#new-mac) first.
 
 You need:
 
