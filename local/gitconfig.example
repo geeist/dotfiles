@@ -6,10 +6,12 @@
 # Keep this file, also when it is empty: when it exists, `git config --global`
 # writes here and not into the repo file.
 #
-# Example: an extra identity for all repos under one folder.
-# [includeIf "gitdir:~/Developer/client/"]
-# 	path = ~/.config/git/identity.client
+# Git identities do not go here: no [user] block and no includeIf rule. Each identity
+# (name, e-mail, keys, folders) is a section in ~/.config/dotfiles/machine.conf,
+# and install.sh generates ~/.config/git/identity* from it. To add an identity for
+# a folder, add an [identity "<label>"] section there (see local/machine.conf.example),
+# then run ./install.sh.
 #
-# The file ~/.config/git/identity.client then contains, for example:
-# [user]
-# 	email = you@example.com
+# Example: a setting for this Mac only.
+# [core]
+# 	editor = nvim
