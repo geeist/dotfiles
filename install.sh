@@ -623,4 +623,9 @@ main() {
   warn_repo_changes
 }
 
-main "$@"
+# Run main only when this file is executed. When a shell sources it, it only
+# defines the functions, so one step can run alone, for example the git files:
+#   /bin/bash -c 'source ./install.sh; install_git_config; install_git_identities'
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi
