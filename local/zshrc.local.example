@@ -1,0 +1,11 @@
+# ~/.zshrc.local: machine-specific zsh settings. This file is not in the repo.
+#
+# Where:   ~/.zshrc.local. install.sh copies this template there when the file is missing.
+# Loading: zsh/.zshrc sources it near the end, after all repo settings, so it can
+#          override them. ~/.zshrc.work loads after it in the same way.
+# Use it for PATH entries, exports, aliases and functions that apply only to this
+# machine. When a tool installer asks you to add lines to ~/.zshrc, add them here.
+#
+# Examples:
+# export PATH="$HOME/.example-tool/bin:$PATH"
+# alias proj='cd ~/Developer/example-project'

@@ -1,0 +1,15 @@
+# ~/.gitconfig: machine-specific git settings. This file is not in the repo.
+#
+# Where:   ~/.gitconfig. install.sh copies this template there when the file is missing.
+# Loading: git reads it natively, after ~/.config/git/config (the repo file), so its
+#          values win. No include line is necessary.
+# Keep this file, also when it is empty: when it exists, `git config --global`
+# writes here and not into the repo file.
+#
+# Example: an extra identity for all repos under one folder.
+# [includeIf "gitdir:~/Developer/client/"]
+# 	path = ~/.config/git/identity.client
+#
+# The file ~/.config/git/identity.client then contains, for example:
+# [user]
+# 	email = you@example.com

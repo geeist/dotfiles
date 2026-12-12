@@ -3,6 +3,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BREWFILE="$SCRIPT_DIR/homebrew/Brewfile"
+BREWFILE_LOCAL="$HOME/.config/homebrew/Brewfile.local"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -48,6 +50,28 @@ link_file() {
   fi
   ln -s "$src" "$dst"
   print_success "Linked $dst → $src"
+}
+
+copy_if_missing() {
+  local src="$1" dst="$2"
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    print_status "$dst already exists"
+    return
+  fi
+  mkdir -p "$(dirname "$dst")"
+  cp "$src" "$dst"
+  print_success "Created $dst from local/$(basename "$src")"
+}
+
+# The local layer: one untracked file per tool, outside the repo, for items that
+# are machine-specific, private or experimental. The repo configs load them, or
+# the tool reads them natively. Existing files are never changed.
+install_local_files() {
+  print_status "Creating missing local files..."
+  copy_if_missing "$SCRIPT_DIR/local/zshrc.local.example"          "$HOME/.zshrc.local"
+  copy_if_missing "$SCRIPT_DIR/local/gitconfig.example"            "$HOME/.gitconfig"
+  copy_if_missing "$SCRIPT_DIR/local/ghostty.config.local.example" "$HOME/.config/ghostty/config.local"
+  copy_if_missing "$SCRIPT_DIR/local/Brewfile.local.example"       "$BREWFILE_LOCAL"
 }
 
 install_zsh_config() {
@@ -196,9 +220,6 @@ install_oh_my_zsh() {
   fi
 }
 
-BREWFILE="$SCRIPT_DIR/homebrew/Brewfile"
-BREWFILE_LOCAL="$HOME/.config/homebrew/Brewfile.local"
-
 brew_sync() {
   brew bundle install --file "$BREWFILE"
 
@@ -297,6 +318,7 @@ main() {
 
   preflight
 
+  install_local_files
   brew_sync
 
   install_docker_plugins

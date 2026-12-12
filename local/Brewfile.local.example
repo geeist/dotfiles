@@ -1,0 +1,13 @@
+# ~/.config/homebrew/Brewfile.local: Homebrew packages for this machine only.
+# This file is not in the repo.
+#
+# Where:   ~/.config/homebrew/Brewfile.local. install.sh copies this template there
+#          when the file is missing.
+# Loading: install.sh runs `brew bundle install` on homebrew/Brewfile, then on this
+#          file. The drift report and `./install.sh --cleanup` read both files together,
+#          so packages in this file never count as drift and are never uninstalled.
+# Install only this file: brew bundle install --file ~/.config/homebrew/Brewfile.local
+#
+# Examples:
+# brew "example-formula"
+# cask "example-app"

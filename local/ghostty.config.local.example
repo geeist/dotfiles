@@ -1,0 +1,12 @@
+# ~/.config/ghostty/config.local: machine-specific Ghostty settings. This file is not in the repo.
+#
+# Where:   ~/.config/ghostty/config.local. install.sh copies this template there when
+#          the file is missing.
+# Loading: the last line of ghostty/config is `config-file = ?~/.config/ghostty/config.local`.
+#          Ghostty loads this file after the repo config, so its values win. The "?"
+#          makes the file optional.
+# Reload a running Ghostty with "Reload Configuration" (cmd+shift+,).
+#
+# Examples:
+# font-size = 16
+# background-opacity = 1
