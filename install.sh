@@ -74,6 +74,20 @@ install_local_files() {
   copy_if_missing "$SCRIPT_DIR/local/Brewfile.local.example"       "$BREWFILE_LOCAL"
 }
 
+# Tool installers (pipx, Atuin, ...) append lines to ~/.zshrc or write with
+# `git config --global`. Those paths can be symlinks into this repo, so the lines
+# end up in tracked files. Only warn; change nothing.
+warn_repo_changes() {
+  local changed
+  changed="$(git -C "$SCRIPT_DIR" diff --name-only HEAD -- 2>/dev/null)" || return 0
+  [ -n "$changed" ] || return 0
+  print_warning "Tracked files in $SCRIPT_DIR have uncommitted changes:"
+  echo "$changed" | sed 's/^/  /'
+  print_warning "If a tool installer added lines there, move them into the local layer"
+  print_warning "(~/.zshrc.local, ~/.gitconfig, ~/.config/ghostty/config.local, ~/.config/homebrew/Brewfile.local)"
+  print_warning "and restore the file with: git -C $SCRIPT_DIR restore <file>"
+}
+
 install_zsh_config() {
   print_status "Installing zsh configuration..."
   link_file "$SCRIPT_DIR/zsh/.zshrc" "$HOME/.zshrc"
@@ -334,6 +348,8 @@ main() {
 
   print_success "All dotfiles installed successfully!"
   print_warning "Restart your terminal to apply changes."
+
+  warn_repo_changes
 }
 
 main "$@"
