@@ -1,7 +1,7 @@
 # Cloud and infrastructure: AWS, Kubernetes, Flux, OpenTofu and Terraform, Aiven, Atlas, Temporal, psql.
-tap "fluxcd/tap"
-tap "hashicorp/tap"
-tap "ariga/tap"
+tap "fluxcd/tap", trusted: { formula: "flux" }
+tap "hashicorp/tap", trusted: { formula: "terraform" }
+tap "ariga/tap", trusted: { formula: "atlas" }
 
 # tooling
 brew "awscli"                           # Install AWS CLI

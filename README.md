@@ -93,6 +93,7 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 - One `brew bundle install` reads `core`, the selected groups and `~/.config/homebrew/Brewfile.local` together, from stdin. `./recon` (checks 11 and 12) and `--cleanup` read the same text.
 - Line 1 of each file is a short description. The setup questions show it.
 - A new group is a new file `homebrew/<group>.Brewfile`. A tap goes into the group that needs it.
+- Homebrew loads a formula from a third-party tap only when it is trusted. Put the trust on the `tap` line: `tap "oven-sh/bun", trusted: { formula: "bun" }`. `--cleanup` removes all trust that is not in the Brewfiles.
 - `install.sh` links the docker CLI plugins only when they are installed (`dev` group).
 
 ## Machine file

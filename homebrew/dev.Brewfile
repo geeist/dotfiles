@@ -1,5 +1,5 @@
 # Languages and dev tools: Go, Rust, Python, Node, Docker with Colima, GitHub and GitLab CLIs, linters.
-tap "oven-sh/bun"
+tap "oven-sh/bun", trusted: { formula: "bun" }
 
 # programming languages
 brew "go"
