@@ -77,6 +77,7 @@ Plus:
 - The [git identity files](#git-identities) are generated from the machine file.
 - An ed25519 SSH key pair is generated for each signing key and SSH key of the machine file that is missing (interactive passphrase prompt). The default is `~/.ssh/id_ed25519`.
 - Missing files of the [local layer](#local-layer) are created from the templates in `local/`.
+- `ls`, `la`, `ll`, `tree` and `lt` (in `zsh/aliases.sh`) use [eza](https://github.com/eza-community/eza) when stdin is a terminal, else the system `ls` and `tree`. eza reads file names from a stdin that is not a terminal, so in a script or an AI agent's shell it would wait forever.
 
 ## Package groups
 
@@ -196,7 +197,7 @@ Put exports, PATH additions, one-off aliases and machine-only packages there ins
 ├── homebrew/            # package groups: core, dev, cloud, ai, apps (<group>.Brewfile)
 ├── zsh/
 │   ├── .zshrc           # Oh My Zsh, Ghostty integration, fzf helpers, starship init
-│   └── aliases.sh       # docker / kubernetes / eza shortcuts
+│   └── aliases.sh       # docker / kubernetes shortcuts; ls, la, ll, tree, lt (eza on a terminal)
 ├── ghostty/config       # Ghostty terminal settings; loads ~/.config/ghostty/config.local
 ├── git/
 │   ├── config           # generic git config; includes ~/.config/git/identity

@@ -5,13 +5,19 @@
 # SYSTEM ALIASES
 # ============================================================================
 
-# Enhanced directory listing with modern tools
+# Enhanced directory listing with modern tools.
+# eza (0.23) reads file names from stdin when stdin is not a terminal, also without
+# --stdin. In a script or an AI agent's shell, an open stdin makes it wait forever,
+# and an empty stdin lists nothing. So these commands use eza only when stdin is a
+# terminal, else the system ls and tree. They are functions, not aliases, because
+# an alias cannot do this check. unalias removes the Oh My Zsh aliases (ls, la, ll).
 if command -v eza &>/dev/null; then
-  alias ls='eza --icons --git --group-directories-first'
-  alias la='eza -la --icons --git --group-directories-first'
-  alias ll='eza -la --icons --git --time-style=long-iso --group-directories-first'
-  alias tree='eza --tree --icons --git'
-  alias lt='eza --tree --level=2 --icons'
+  unalias ls la ll tree lt 2>/dev/null
+  function ls { if [[ -t 0 ]]; then eza --icons --git --group-directories-first "$@"; else command ls "$@"; fi; }
+  function la { if [[ -t 0 ]]; then eza -la --icons --git --group-directories-first "$@"; else command ls -la "$@"; fi; }
+  function ll { if [[ -t 0 ]]; then eza -la --icons --git --time-style=long-iso --group-directories-first "$@"; else command ls -la "$@"; fi; }
+  function tree { if [[ -t 0 ]]; then eza --tree --icons --git "$@"; else command tree "$@"; fi; }
+  function lt { if [[ -t 0 ]]; then eza --tree --level=2 --icons "$@"; else command tree -L 2 "$@"; fi; }
 else
   alias ls='ls -G --color=auto'
   alias la='ls -la'
