@@ -1,0 +1,462 @@
+#!/bin/bash
+# recon: compare this Mac with the dotfiles repo and the machine file.
+#
+# Read-only: recon writes no file and changes nothing. It prints one line for each
+# difference, with a fix hint, then one summary line. Exit codes: 0 in sync,
+# 1 differences, 2 usage error, 3 recon itself failed.
+# It runs with /bin/bash 3.2, so it uses no bash 4 features.
+
+set -euo pipefail
+# No brew update, and no optional git lock (git status then never writes the index).
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 GIT_OPTIONAL_LOCKS=0
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: ./recon [--quick]
+Compare this Mac with the dotfiles repo and ~/.config/dotfiles/machine.conf.
+recon only reads: it changes no file and installs nothing.
+
+  --quick   Skip the two Homebrew checks (brew bundle check and cleanup, some seconds).
+  -h, --help
+
+Output: one line for each difference (area, difference, fix), then a summary line.
+Exit codes: 0 in sync, 1 differences, 2 usage error, 3 recon failed.
+EOF
+}
+
+# An exit that is not one of ours (set -e stopped recon) becomes exit 3, so that
+# it never looks like "1 differences". Subshells do not inherit this trap.
+FINISHED=0
+on_exit() {
+  local rc=$?
+  if [ "$FINISHED" -eq 0 ] && [ "$rc" -ne 0 ]; then
+    echo "recon: stopped by an error (exit $rc)" >&2
+    exit 3
+  fi
+}
+trap on_exit EXIT
+
+finish() {
+  FINISHED=1
+  exit "$1"
+}
+
+DIFFS=0
+SKIPPED=0
+MACHINE_OK=0  # 1: the machine file exists and git can read it
+IDENTITY_OK=0 # 1: and its git keys have no problem
+BREW_OK=0     # 1: brew is on PATH
+
+# diff_line AREA TEXT FIX: prints one difference. Never put an e-mail address or
+# key material into TEXT: name the file and the key, not the value.
+# Call it only from this shell, never from a pipeline (a subshell loses the count).
+diff_line() {
+  DIFFS=$((DIFFS + 1))
+  printf '%-8s%-50s fix: %s\n' "$1" "$2" "$3"
+}
+
+skip() {
+  SKIPPED=$((SKIPPED + $1))
+}
+
+# show PATH: a repo path relative to the repo, any other path with ~.
+show() {
+  case "$1" in
+    "$SCRIPT_DIR"/*) printf '%s\n' "${1#"$SCRIPT_DIR"/}" ;;
+    *) tilde_path "$1" ;;
+  esac
+}
+
+# The links that install.sh makes (link_file), as "source|target" lines. Keep this
+# list in step with the install_* functions of install.sh.
+link_pairs() {
+  printf '%s|%s\n' \
+    "$SCRIPT_DIR/zsh/.zshrc" "$HOME/.zshrc" \
+    "$SCRIPT_DIR/zsh/aliases.sh" "$HOME/.config/zsh/aliases.sh" \
+    "$SCRIPT_DIR/ghostty/config" "$HOME/.config/ghostty/config" \
+    "$SCRIPT_DIR/git/config" "$HOME/.config/git/config" \
+    "$SCRIPT_DIR/git/ignore" "$HOME/.config/git/ignore"
+  # The docker CLI plugins come from the dev group: a link only when installed.
+  [ "$BREW_OK" -eq 1 ] || return 0
+  local prefix plugin
+  prefix="$(brew --prefix 2>/dev/null)" || return 0
+  for plugin in docker-compose docker-buildx; do
+    [ -x "$prefix/opt/$plugin/bin/$plugin" ] || continue
+    printf '%s|%s\n' "$prefix/opt/$plugin/bin/$plugin" "$HOME/.docker/cli-plugins/$plugin"
+  done
+}
+
+# All link targets, also the docker plugins that are not installed (for backups).
+link_targets() {
+  printf '%s\n' "$HOME/.zshrc" "$HOME/.config/zsh/aliases.sh" "$HOME/.config/ghostty/config" \
+    "$HOME/.config/git/config" "$HOME/.config/git/ignore" \
+    "$HOME/.docker/cli-plugins/docker-compose" "$HOME/.docker/cli-plugins/docker-buildx"
+}
+
+# --- 1. machine: the machine file -------------------------------------------------
+check_machine() {
+  local err line group
+  if [ ! -f "$MACHINE_CONF" ]; then
+    diff_line machine "$(tilde_path "$MACHINE_CONF") is missing" "./install.sh (it asks the questions)"
+    return 0
+  fi
+  if ! err="$(git config -f "$MACHINE_CONF" --list 2>&1 >/dev/null)"; then
+    line="$(printf '%s\n' "$err" | sed -n 's/.*\(bad config line [0-9]*\).*/\1/p' | head -n 1)"
+    diff_line machine "$(tilde_path "$MACHINE_CONF") has a syntax error (${line:-git cannot read it})" \
+      "edit the file, or ./install.sh --setup"
+    return 0
+  fi
+  MACHINE_OK=1
+  IDENTITY_OK=1
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    IDENTITY_OK=0
+    diff_line machine "$line" "./install.sh --setup, or edit the file"
+  done <<EOF
+$(git_identity_problems)
+EOF
+  while IFS= read -r group; do
+    [ -n "$group" ] || continue
+    [ -f "$(group_brewfile "$group")" ] && continue
+    diff_line machine "package group \"$group\" has no homebrew/$group.Brewfile" "./install.sh --setup, or edit the file"
+  done <<EOF
+$(machine_groups)
+EOF
+}
+
+# --- 2. link: the symlinks into the repo -----------------------------------------
+check_links() {
+  local pair src dst
+  while IFS= read -r pair; do
+    [ -n "$pair" ] || continue
+    src="${pair%%|*}" dst="${pair#*|}"
+    if [ -L "$dst" ]; then
+      [ "$(readlink "$dst")" != "$src" ] || continue
+      diff_line link "$(tilde_path "$dst") links to $(show "$(readlink "$dst")"), not to $(show "$src")" "./install.sh"
+    elif [ -d "$dst" ]; then
+      diff_line link "$(tilde_path "$dst") is a folder, not a link to $(show "$src")" "./install.sh"
+    elif [ -e "$dst" ]; then
+      diff_line link "$(tilde_path "$dst") is a file, not a link to $(show "$src")" "./install.sh"
+    else
+      diff_line link "$(tilde_path "$dst") is missing (a link to $(show "$src"))" "./install.sh"
+    fi
+  done <<EOF
+$(link_pairs)
+EOF
+}
+
+# --- 3. local: the local-layer files that install.sh creates --------------------
+# Keep this list in step with install_local_files in install.sh.
+check_local() {
+  local file
+  for file in "$HOME/.zshrc.local" "$HOME/.gitconfig" "$HOME/.config/ghostty/config.local" "$BREWFILE_LOCAL"; do
+    [ ! -e "$file" ] || continue
+    if [ "$file" = "$HOME/.gitconfig" ]; then
+      diff_line local "~/.gitconfig is missing: git config --global writes into git/config" "./install.sh"
+    else
+      diff_line local "$(tilde_path "$file") is missing" "./install.sh"
+    fi
+  done
+}
+
+# --- 4. git: the generated files are equal to the rendered text -----------------
+# compare_generated FILE COMMAND...: one line when FILE is not the output of COMMAND.
+compare_generated() {
+  local file="$1"
+  shift
+  if [ ! -f "$file" ]; then
+    diff_line git "$(tilde_path "$file") is missing" "./install.sh"
+  elif ! "$@" 2>/dev/null | cmp -s - "$file"; then
+    if [ "$(head -n 1 "$file")" = "$GENERATED_LINE" ]; then
+      diff_line git "$(tilde_path "$file") differs from the machine file" "./install.sh"
+    else
+      diff_line git "$(tilde_path "$file") is not generated by install.sh" "./install.sh (it replaces the file)"
+    fi
+  fi
+}
+
+check_git_files() {
+  local def label
+  def="$(git_default_label)"
+  compare_generated "$GIT_XDG_DIR/identity" render_git_identity
+  while IFS= read -r label; do
+    [ -n "$label" ] && [ "$label" != "$def" ] || continue
+    compare_generated "$GIT_XDG_DIR/identity.$label" render_git_identity_label "$label"
+  done <<EOF
+$(machine_identities)
+EOF
+  # With git.sign = false, install.sh does not write allowed_signers.
+  [ "$(machine_get_bool git.sign true)" != true ] || compare_generated "$GIT_XDG_DIR/allowed_signers" render_allowed_signers
+}
+
+# --- 5. git: a generated identity.<label> file that no identity uses ------------
+check_git_orphans() {
+  local def labels file label
+  def="$(git_default_label)"
+  labels=" $(machine_identities | tr '\n' ' ')"
+  for file in "$GIT_XDG_DIR"/identity.*; do
+    [ -f "$file" ] || continue
+    label="${file##*/identity.}"
+    # A label has no dot, so this skips backups such as identity.x.bak.<epoch>.
+    case "$label" in *.*) continue ;; esac
+    [ "$(head -n 1 "$file")" = "$GENERATED_LINE" ] || continue
+    if [ "$label" = "$def" ]; then
+      diff_line git "$(tilde_path "$file") is not used: \"$label\" is the default" "delete the file"
+    else
+      case "$labels" in
+        *" $label "*) ;;
+        *) diff_line git "$(tilde_path "$file") is not used: no identity \"$label\"" "delete the file" ;;
+      esac
+    fi
+  done
+}
+
+# --- 6. git: identities in the git config files ---------------------------------
+check_git_config_identities() {
+  local file name cond
+  for file in "$HOME/.gitconfig" "$SCRIPT_DIR/git/config"; do
+    [ -f "$file" ] || continue
+    while IFS= read -r name; do
+      case "$name" in
+        user.*)
+          diff_line git "$(show "$file") has $name" "move it to the machine file"
+          ;;
+        includeif.*)
+          cond="${name#includeif.}"
+          diff_line git "$(show "$file") has includeIf \"${cond%.*}\"" "move it to the machine file"
+          ;;
+      esac
+    done <<EOF
+$(git config -f "$file" --name-only --list 2>/dev/null || true)
+EOF
+  done
+}
+
+# --- 7. key: the signing keys and SSH keys of the machine file ------------------
+# install.sh generates a key pair only when both files are missing. So when one
+# file of the pair exists, the fix is not ./install.sh.
+KEYS_SEEN=""
+
+# check_signing_key LABEL: the public key that git signs with.
+check_signing_key() {
+  local priv
+  priv="$(expand_tilde "$(git_signing_key "$1")")"
+  priv="${priv%.pub}"
+  case "$KEYS_SEEN" in *"|$priv.pub|"*) return 0 ;; esac
+  KEYS_SEEN="$KEYS_SEEN|$priv.pub|"
+  if [ -f "$priv.pub" ]; then
+    return 0
+  elif [ -f "$priv" ]; then
+    diff_line key "signing key $(tilde_path "$priv.pub") of \"$1\" is missing" \
+      "ssh-keygen -y -f $(tilde_path "$priv") > $(tilde_path "$priv.pub")"
+  else
+    diff_line key "signing key $(tilde_path "$priv.pub") of \"$1\" is missing" \
+      "./install.sh (generates it), or correct the path"
+  fi
+}
+
+# check_ssh_key LABEL: the private key of sshKey (for push), if the identity has one.
+check_ssh_key() {
+  local key
+  key="$(machine_get "identity.$1.sshKey")"
+  [ -n "$key" ] || return 0
+  key="$(expand_tilde "$key")"
+  case "$KEYS_SEEN" in *"|$key|"*) return 0 ;; esac
+  KEYS_SEEN="$KEYS_SEEN|$key|"
+  if [ -f "$key" ]; then
+    return 0
+  elif [ -f "$key.pub" ]; then
+    diff_line key "SSH key $(tilde_path "$key") of \"$1\" is missing" "correct the path in the machine file"
+  else
+    diff_line key "SSH key $(tilde_path "$key") of \"$1\" is missing" "./install.sh (generates it), or correct the path"
+  fi
+}
+
+check_keys() {
+  local sign label
+  sign="$(machine_get_bool git.sign true)"
+  while IFS= read -r label; do
+    [ -n "$label" ] || continue
+    [ "$sign" != true ] || check_signing_key "$label"
+    check_ssh_key "$label"
+  done <<EOF
+$(machine_identities)
+EOF
+}
+
+# --- 8. zsh: Oh My Zsh and its plugins -------------------------------------------
+check_zsh() {
+  local plugins plugin
+  plugins="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins"
+  [ -d "$HOME/.oh-my-zsh" ] || diff_line zsh "~/.oh-my-zsh is missing" "./install.sh"
+  for plugin in zsh-autosuggestions zsh-syntax-highlighting zsh-completions; do
+    [ -d "$plugins/$plugin" ] || diff_line zsh "plugin $plugin is missing ($(tilde_path "$plugins/$plugin"))" "./install.sh"
+  done
+}
+
+# --- 9. backup: the backups that install.sh made of link targets ----------------
+check_backups() {
+  local dst file epoch day
+  while IFS= read -r dst; do
+    for file in "$dst".bak.*; do
+      [ -e "$file" ] || [ -L "$file" ] || continue
+      epoch="${file##*.bak.}"
+      case "$epoch" in "" | *[!0-9]*) continue ;; esac
+      day="$(date -r "$epoch" +%F 2>/dev/null || echo "unknown date")"
+      diff_line backup "$(tilde_path "$file") is a backup ($day)" "examine it, then delete it"
+    done
+  done <<EOF
+$(link_targets)
+EOF
+}
+
+# --- 10. repo: tracked files with uncommitted changes ---------------------------
+# Tool installers (pipx, Atuin, ...) append lines to ~/.zshrc or write with
+# `git config --global`. These paths can be links into the repo.
+check_repo() {
+  local changed file
+  if ! git -C "$SCRIPT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+    skip 1
+    return 0
+  fi
+  # Not `git diff`: it can write .git/index. git status does not, with
+  # GIT_OPTIONAL_LOCKS=0. A line is "XY path", or "XY old -> new" for a rename.
+  changed="$(git -C "$SCRIPT_DIR" status --porcelain --untracked-files=no 2>/dev/null || true)"
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    file="${file:3}"
+    file="${file##* -> }"
+    diff_line repo "$file has uncommitted changes" "move tool lines to the local layer, then git restore $file"
+  done <<EOF
+$changed
+EOF
+}
+
+# --- 11. brew: packages of the Brewfiles that are not installed ----------------
+# `brew bundle check --verbose` prints "→ Cask zed needs to be installed." and so on.
+# --no-upgrade: an outdated package is not a difference.
+check_brew_missing() {
+  local out rc=0 line subject action kind
+  out="$(brewfiles 2>/dev/null | brew bundle check --no-upgrade --verbose --file=- 2>&1)" || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  local found=0
+  while IFS= read -r line; do
+    case "$line" in "→ "*" needs to be "*) ;; *) continue ;; esac
+    found=1
+    line="${line#→ }"
+    line="${line%.}"
+    subject="${line% needs to be *}"
+    action="${line##* needs to be }"
+    kind="${subject%% *}"
+    case "$kind" in
+      Formula | Cask | Tap | Service) subject="$(printf '%s' "$kind" | tr '[:upper:]' '[:lower:]') ${subject#* }" ;;
+    esac
+    case "$action" in
+      installed | "installed or updated" | tapped) diff_line brew "missing: $subject" "./install.sh" ;;
+      *) diff_line brew "$subject: needs to be $action" "./install.sh" ;;
+    esac
+  done <<EOF
+$out
+EOF
+  if [ "$found" -eq 0 ]; then
+    diff_line brew "brew bundle check failed (exit $rc): $(printf '%s\n' "$out" | tail -n 1)" \
+      "correct the cause, then ./recon"
+  fi
+}
+
+# --- 12. brew: installed packages that are in no Brewfile ----------------------
+# `brew bundle cleanup` without --force only lists. It asks "proceed?" only when
+# stdin and stdout are a terminal: here stdin is the Brewfile text and stdout is
+# captured, so it never asks and never removes. Only its "Would uninstall" and
+# "Would untap" sections count; the `brew cleanup` part (caches) does not.
+check_brew_extra() {
+  local out rc=0 line kind="" word found=0
+  out="$(brewfiles 2>/dev/null | brew bundle cleanup --file=- 2>&1)" || rc=$?
+  while IFS= read -r line; do
+    case "$line" in
+      "Would uninstall casks:") kind=cask; continue ;;
+      "Would uninstall formulae:") kind=formula; continue ;;
+      "Would untap:") kind=tap; continue ;;
+      "Would uninstall "*":")
+        kind="${line#Would uninstall }"
+        kind="$(printf '%s' "${kind%:}" | tr '[:upper:]' '[:lower:]')"
+        continue
+        ;;
+      Would* | Run* | "==>"* | Warning:* | Error:* | "") kind=""; continue ;;
+    esac
+    [ -n "$kind" ] || continue
+    # On a terminal, brew prints the names in columns: split the line into words.
+    set -f
+    for word in $line; do
+      found=1
+      diff_line brew "extra: $kind $word" "add to a Brewfile, or ./install.sh --cleanup"
+    done
+    set +f
+  done <<EOF
+$out
+EOF
+  # Exit 1 with sections is the normal "would uninstall" result.
+  if [ "$rc" -ne 0 ] && [ "$found" -eq 0 ]; then
+    diff_line brew "brew bundle cleanup failed (exit $rc): $(printf '%s\n' "$out" | tail -n 1)" \
+      "correct the cause, then ./recon"
+  fi
+}
+
+main() {
+  local quick=0 arg total
+  for arg in "$@"; do
+    case "$arg" in
+      --quick) quick=1 ;;
+      -h | --help)
+        usage
+        finish 0
+        ;;
+      *)
+        echo "recon: unknown option: $arg" >&2
+        usage >&2
+        finish 2
+        ;;
+    esac
+  done
+  ! command -v brew >/dev/null 2>&1 || BREW_OK=1
+
+  check_machine # 1
+  check_links   # 2
+  check_local   # 3
+  if [ "$IDENTITY_OK" -eq 1 ]; then check_git_files; else skip 1; fi # 4
+  if [ "$MACHINE_OK" -eq 1 ]; then check_git_orphans; else skip 1; fi # 5
+  check_git_config_identities # 6
+  if [ "$MACHINE_OK" -eq 1 ]; then check_keys; else skip 1; fi # 7
+  check_zsh     # 8
+  check_backups # 9
+  check_repo    # 10
+  total=12
+  if [ "$quick" -eq 1 ]; then
+    total=10
+  elif [ "$BREW_OK" -eq 0 ]; then
+    diff_line brew "brew is not on PATH: checks 11 and 12 skipped" "install Homebrew (README), then ./install.sh"
+    skip 2
+  elif [ "$MACHINE_OK" -eq 0 ]; then
+    skip 2 # without the groups, all group packages would count as extra
+  else
+    check_brew_missing # 11
+    check_brew_extra   # 12
+  fi
+
+  local skipped=""
+  [ "$SKIPPED" -eq 0 ] || skipped=", $SKIPPED skipped"
+  if [ "$DIFFS" -eq 0 ]; then
+    echo "recon: in sync ($total checks$skipped)"
+    finish 0
+  fi
+  local s="s"
+  [ "$DIFFS" -ne 1 ] || s=""
+  echo "recon: $DIFFS difference$s ($total checks$skipped)"
+  finish 1
+}
+
+main "$@"
