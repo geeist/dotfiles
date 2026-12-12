@@ -60,3 +60,8 @@ mouse-shift-capture = false
 # Cursor and selection behavior
 cursor-style = block
 cursor-style-blink = false
+
+# Local layer: machine-specific settings that are not in the repo.
+# "?" makes the file optional. Ghostty loads it after this file, so its values win.
+# Template: local/ghostty.config.local.example
+config-file = ?~/.config/ghostty/config.local
