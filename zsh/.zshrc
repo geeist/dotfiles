@@ -218,7 +218,6 @@ eval "$(starship init zsh)"
 # ============================================================================
 
 # Load aliases from separate file
-[[ -f "$ZSH_CUSTOM/aliases.sh" ]] && source "$ZSH_CUSTOM/aliases.sh"
 [[ -f "$HOME/.config/zsh/aliases.sh" ]] && source "$HOME/.config/zsh/aliases.sh"
 
 # Load local customizations if they exist
