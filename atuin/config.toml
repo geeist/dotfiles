@@ -1,0 +1,17 @@
+# Atuin config: only the keys that are different from the Atuin defaults.
+# All keys and their defaults: https://docs.atuin.sh/configuration/config/
+# The history database, the key and the session file are in ~/.local/share/atuin.
+# They are not config, and they never go into this repo.
+
+# Enter runs the selected command. Tab puts it into the prompt for editing.
+enter_accept = true
+# Search with the Atuin daemon, with fuzzy match.
+search_mode = "daemon-fuzzy"
+
+[daemon]
+enabled = true
+# Start the daemon when Atuin needs it.
+autostart = true
+
+[ai]
+enabled = true

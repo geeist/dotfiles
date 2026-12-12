@@ -67,6 +67,8 @@ When all is correct: `recon: in sync (12 checks)`.
 | zsh aliases | `zsh/aliases.sh` | `~/.config/zsh/aliases.sh` |
 | Ghostty config | `ghostty/config` | `~/.config/ghostty/config` |
 | Zed settings | `zed/settings.json` | `~/.config/zed/settings.json` |
+| Atuin config (only the changed keys) | `atuin/config.toml` | `~/.config/atuin/config.toml` |
+| Starship prompt config | `starship/starship.toml` | `~/.config/starship.toml` |
 | git config (generic) | `git/config` | `~/.config/git/config` |
 | git global ignore | `git/ignore` | `~/.config/git/ignore` |
 | Homebrew packages | `homebrew/core.Brewfile` + the groups in the machine file | (installed via `brew bundle`) |
@@ -202,6 +204,8 @@ Put exports, PATH additions, one-off aliases and machine-only packages there ins
 │   └── aliases.sh       # docker / kubernetes shortcuts; ls, la, ll, tree, lt (eza on a terminal)
 ├── ghostty/config       # Ghostty terminal settings; loads ~/.config/ghostty/config.local
 ├── zed/settings.json    # Zed settings (the whole file: Zed has no include file)
+├── atuin/config.toml    # Atuin: only the keys that are different from the defaults
+├── starship/starship.toml # Starship: the default prompt with a longer command_timeout
 ├── git/
 │   ├── config           # generic git config; includes ~/.config/git/identity
 │   └── ignore           # global gitignore (macOS junk, editor noise)

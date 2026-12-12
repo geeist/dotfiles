@@ -346,6 +346,18 @@ install_zed_config() {
   link_file "$SCRIPT_DIR/zed/settings.json" "$HOME/.config/zed/settings.json"
 }
 
+# Only the keys that are different from the Atuin defaults. The history, key and
+# session files are in ~/.local/share/atuin and never go into the repo.
+install_atuin_config() {
+  print_status "Installing Atuin configuration..."
+  link_file "$SCRIPT_DIR/atuin/config.toml" "$HOME/.config/atuin/config.toml"
+}
+
+install_starship_config() {
+  print_status "Installing Starship configuration..."
+  link_file "$SCRIPT_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
+}
+
 install_git_config() {
   print_status "Installing git configuration..."
   link_file "$SCRIPT_DIR/git/config" "$HOME/.config/git/config"
@@ -606,6 +618,8 @@ main() {
   install_git_identities
   install_ghostty_config
   install_zed_config
+  install_atuin_config
+  install_starship_config
 
   print_success "All dotfiles installed successfully!"
   print_warning "Restart your terminal to apply changes."

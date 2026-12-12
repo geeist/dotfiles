@@ -1,0 +1,9 @@
+"$schema" = "https://starship.rs/config-schema.json"
+
+# Starship prompt config. All modules use the Starship defaults.
+# All options: https://starship.rs/config/
+
+# Time in milliseconds that a command of a module (git, go, ...) can run.
+# The default is 500. git_status in a large repo takes about 500 ms, so with
+# the default Starship can drop the git state and print a warning.
+command_timeout = 1000
