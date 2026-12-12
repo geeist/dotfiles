@@ -13,6 +13,9 @@ export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1 GIT_OPTIONAL_LOCKS=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$SCRIPT_DIR/lib/common.sh"
+# For macos_settings and macos_setting_matches (check 13). It writes only when executed.
+# shellcheck source=macos/defaults.sh
+source "$SCRIPT_DIR/macos/defaults.sh"
 
 usage() {
   cat <<'EOF'
@@ -410,6 +413,20 @@ EOF
   fi
 }
 
+# --- 13. macos: the settings of macos/defaults.sh ----------------------------------
+# Only when the machine file has macos.defaults = true. `defaults read` only reads.
+check_macos() {
+  local domain key type value
+  [ "$(machine_get_bool macos.defaults false)" = true ] || return 0
+  while read -r domain key type value; do
+    case "$domain" in "" | "#"*) continue ;; esac
+    macos_setting_matches "$domain" "$key" "$type" "$value" && continue
+    diff_line macos "$domain $key is different from macos/defaults.sh" "macos/defaults.sh, or ./install.sh"
+  done <<EOF
+$(macos_settings)
+EOF
+}
+
 main() {
   local quick=0 arg total
   for arg in "$@"; do
@@ -438,9 +455,10 @@ main() {
   check_zsh     # 8
   check_backups # 9
   check_repo    # 10
-  total=12
+  if [ "$MACHINE_OK" -eq 1 ]; then check_macos; else skip 1; fi # 13
+  total=13
   if [ "$quick" -eq 1 ]; then
-    total=10
+    total=11
   elif [ "$BREW_OK" -eq 0 ]; then
     diff_line brew "brew is not on PATH: checks 11 and 12 skipped" "install Homebrew (README), then ./install.sh"
     skip 2

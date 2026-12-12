@@ -188,13 +188,13 @@ machine_keep_other_keys() {
   while IFS= read -r -d '' entry; do
     key="${entry%%$'\n'*}"
     if [ "$key" = "$entry" ]; then value=true; else value="${entry#*$'\n'}"; fi
-    case "$key" in packages.* | git.* | identity.*) continue ;; esac
+    case "$key" in packages.* | git.* | identity.* | macos.defaults) continue ;; esac
     machine_add "$key" "$value"
   done < <(git config -f "$MACHINE_CONF" -z --list 2>/dev/null || true)
 }
 
 machine_setup() {
-  local setup="$1" groups label name_answer email_answer sign key other new_label labels
+  local setup="$1" groups label name_answer email_answer sign key other new_label labels macos
 
   if [ -f "$MACHINE_CONF" ] && ! git config -f "$MACHINE_CONF" --list >/dev/null 2>&1; then
     print_error "$(tilde_path "$MACHINE_CONF") has a syntax error:"
@@ -281,9 +281,17 @@ EOF
     machine_ask_identity "$new_label" "$sign"
     labels="$labels$new_label "
   done
+
+  # 6. macOS settings
+  macos=false
+  if ask_yes_no "Apply the macOS settings of macos/defaults.sh (Finder, Dock, keyboard, trackpad)?" \
+    "$([ "$(machine_get_bool macos.defaults false)" = true ] && echo y || echo n)"; then
+    macos=true
+  fi
+  machine_add macos.defaults "$macos"
   machine_keep_other_keys
 
-  # 6. Show the file, then write it
+  # 7. Show the file, then write it
   echo
   sed 's/^/  /' "$MACHINE_TMP"
   echo
@@ -356,6 +364,16 @@ install_atuin_config() {
 install_starship_config() {
   print_status "Installing Starship configuration..."
   link_file "$SCRIPT_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
+}
+
+# The macOS settings of macos/defaults.sh, only with macos.defaults = true.
+install_macos_defaults() {
+  if [ "$(machine_get_bool macos.defaults false)" != true ]; then
+    print_status "macOS settings: off (macos.defaults in the machine file)"
+    return 0
+  fi
+  print_status "Applying the macOS settings of macos/defaults.sh..."
+  "$SCRIPT_DIR/macos/defaults.sh"
 }
 
 install_git_config() {
@@ -583,7 +601,8 @@ main() {
       --setup) setup=1 ;;
       -h|--help)
         echo "Usage: ./install.sh [--setup] [--cleanup]"
-        echo "  --setup    Ask the machine questions again (package groups, git identities)"
+        echo "  --setup    Ask the machine questions again (package groups, git identities,"
+        echo "             macOS settings)"
         echo "             and write ~/.config/dotfiles/machine.conf. The current values are"
         echo "             the defaults. The old file is kept as machine.conf.bak.<epoch>."
         echo "  --cleanup  Uninstall Homebrew packages that are in no Brewfile of this Mac:"
@@ -620,6 +639,7 @@ main() {
   install_zed_config
   install_atuin_config
   install_starship_config
+  install_macos_defaults
 
   print_success "All dotfiles installed successfully!"
   print_warning "Restart your terminal to apply changes."

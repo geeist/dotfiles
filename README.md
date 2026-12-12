@@ -18,14 +18,14 @@ cd ~/Developer/dotfiles
 ./install.sh
 ```
 
-On the first run, `install.sh` asks some questions: the [package groups](#package-groups) of this Mac, your name and e-mail, SSH signing, and extra git identities for some folders. It writes the answers to the [machine file](#machine-file) `~/.config/dotfiles/machine.conf`. Later runs ask nothing.
+On the first run, `install.sh` asks some questions: the [package groups](#package-groups) of this Mac, your name and e-mail, SSH signing, extra git identities for some folders, and the [macOS settings](#macos-settings). It writes the answers to the [machine file](#machine-file) `~/.config/dotfiles/machine.conf`. Later runs ask nothing.
 
 `install.sh` is idempotent — re-running it is safe and only acts on what's missing or out of date. Existing real files at any target path get backed up to `<path>.bak.<epoch>` before being replaced with a symlink. At the end, it runs [`./recon`](#check-this-mac-recon), which lists what is still different.
 
 ## Check this Mac: recon
 
 ```sh
-./recon          # all 12 checks (about 8 seconds, because of brew)
+./recon          # all 13 checks (about 8 seconds, because of brew)
 ./recon --quick  # without the two Homebrew checks (less than 1 second)
 ```
 
@@ -34,10 +34,10 @@ On the first run, `install.sh` asks some questions: the [package groups](#packag
 ```
 link    ~/.zshrc is a file, not a link to zsh/.zshrc       fix: ./install.sh
 brew    extra: cask warp                                   fix: add to a Brewfile, or ./install.sh --cleanup
-recon: 2 differences (12 checks)
+recon: 2 differences (13 checks)
 ```
 
-When all is correct: `recon: in sync (12 checks)`.
+When all is correct: `recon: in sync (13 checks)`.
 
 | # | Area | What recon checks |
 | --- | --- | --- |
@@ -53,9 +53,10 @@ When all is correct: `recon: in sync (12 checks)`.
 | 10 | `repo` | No tracked file of the repo has uncommitted changes (for example, lines that a tool installer added). |
 | 11 | `brew` | Each package of the Brewfiles of this Mac is installed (`missing: ...`). |
 | 12 | `brew` | Each installed package is in a Brewfile of this Mac (`extra: ...`). |
+| 13 | `macos` | Only with `macos.defaults = true`: each setting of `macos/defaults.sh` has its value on this Mac. |
 
 - **Exit codes:** 0 in sync, 1 differences, 2 usage error, 3 `recon` itself failed.
-- **Skipped checks:** without a machine file, checks 4, 5, 7, 11 and 12 do not run. Without Homebrew, checks 11 and 12 do not run. The summary line shows the number of skipped checks.
+- **Skipped checks:** without a machine file, checks 4, 5, 7, 11, 12 and 13 do not run. Without Homebrew, checks 11 and 12 do not run. The summary line shows the number of skipped checks.
 - **`install.sh` and recon:** `install.sh` returns 0 also when `recon` finds differences. Do the fixes, then run `./recon` again.
 - **No values in the output:** the lines name files, keys and labels, but no e-mail address and no key.
 
@@ -115,12 +116,22 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 | `identity.<label>.signingKey` | A public key. Default: the key of the default identity. |
 | `identity.<label>.sshKey` | Optional private key for push. |
 | `identity.<label>.folder` (one line per folder) | The folders that use this identity. The default identity has no folder. |
+| `macos.defaults` | Apply the [macOS settings](#macos-settings) of `macos/defaults.sh`, and let `./recon` compare them (default `false`). |
 | `colima.cpu`, `colima.memory` | Optional Colima resources (memory in GB). Default: 8 CPU, 16 GB. No setup question. |
 
 - **First run:** `install.sh` asks the questions, shows the file, and writes it when you agree. The first identity gets the label `default`.
 - **Change it:** edit the file (`$EDITOR`, or `git config -f ~/.config/dotfiles/machine.conf ...`), then run `./install.sh`. Or run `./install.sh --setup`: it asks again with the current values as defaults and keeps the old file as `machine.conf.bak.<epoch>`. Keys without a question (for example `colima.cpu`) stay in the file.
 - **No terminal:** when the machine file is missing and stdin is not a terminal, `install.sh` stops. Copy `local/machine.conf.example` to `~/.config/dotfiles/machine.conf`, edit it, then run `./install.sh` again.
 - **Git identities:** `install.sh` generates the git files from the `identity` keys. See [Git identities](#git-identities).
+
+## macOS settings
+
+`macos/defaults.sh` holds some macOS settings (Finder, Dock, keyboard, trackpad) as a list of `defaults` keys with their values. `install.sh` runs it only when the machine file has `macos.defaults = true`; `./install.sh --setup` asks for it.
+
+- **Only differences:** the script writes a key only when its value on this Mac is different. Then it restarts Finder or the Dock, if one of their keys changed. Keyboard and trackpad keys apply to apps that start after the change, some only after the next login.
+- **The values:** they are the values of the Mac where the list was made, so a run there changes nothing. A key that was not set there uses the macOS default and is not in the list.
+- **Check:** `./recon` (check 13) compares the list with this Mac, with `defaults read` only. A line names the domain and the key, not the value.
+- **Run it alone:** `macos/defaults.sh`. To change a setting, edit its line in the list.
 
 ## Git identities
 
@@ -186,7 +197,7 @@ Put exports, PATH additions, one-off aliases and machine-only packages there ins
 ## Updating
 
 - **Add a Homebrew package:** add it to the right `homebrew/<group>.Brewfile`, then re-run `./install.sh`. For this machine only, add it to `~/.config/homebrew/Brewfile.local` instead.
-- **Change the package groups or identities of this Mac:** run `./install.sh --setup`, or edit `~/.config/dotfiles/machine.conf` and re-run `./install.sh`.
+- **Change the package groups, identities or macOS settings of this Mac:** run `./install.sh --setup`, or edit `~/.config/dotfiles/machine.conf` and re-run `./install.sh`.
 - **Edit a tracked config:** save the file. Symlinks mean the change takes effect in new shells / on the next git invocation; no re-install needed.
 - **Pull upstream changes:** `git pull` and re-run `./install.sh` to pick up any new symlinks or plugin updates.
 - **See what is different:** `./recon`, or `./recon --quick` without the Homebrew checks.
@@ -206,6 +217,7 @@ Put exports, PATH additions, one-off aliases and machine-only packages there ins
 ├── zed/settings.json    # Zed settings (the whole file: Zed has no include file)
 ├── atuin/config.toml    # Atuin: only the keys that are different from the defaults
 ├── starship/starship.toml # Starship: the default prompt with a longer command_timeout
+├── macos/defaults.sh    # macOS settings (Finder, Dock, keyboard, trackpad); macos.defaults = true
 ├── git/
 │   ├── config           # generic git config; includes ~/.config/git/identity
 │   └── ignore           # global gitignore (macOS junk, editor noise)

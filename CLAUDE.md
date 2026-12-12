@@ -8,7 +8,7 @@ Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no bui
 
 ## Common commands
 
-- Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. On the first run it asks for the package groups and git identities and writes `~/.config/dotfiles/machine.conf`. At the end it runs `./recon`. It returns 0 also when `recon` finds differences.
+- Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. On the first run it asks for the package groups, git identities and macOS settings and writes `~/.config/dotfiles/machine.conf`. At the end it runs `./recon`. It returns 0 also when `recon` finds differences.
 - Compare this Mac with the repo and the machine file: `./recon` (read-only; about 8 s) or `./recon --quick` (skips the two `brew bundle` checks; less than 1 s). One line per difference with a fix hint, then a summary line. Exit 0 in sync, 1 differences, 2 usage error, 3 `recon` itself failed.
 - Ask the machine questions again: `./install.sh --setup` — the current values are the defaults; the old file is kept as `machine.conf.bak.<epoch>`. Needs a terminal.
 - Apply Brewfile removals: `./install.sh --cleanup` — runs `brew bundle cleanup --force`, uninstalling any brew/cask that is in no Brewfile of this Mac.
@@ -18,7 +18,7 @@ Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no bui
 
 ## Architecture
 
-`install.sh` is the orchestrator. It sources `lib/common.sh`: the `print_*` helpers, the machine file reads (`machine_get`, `machine_groups`, `machine_identities`, ...), `brewfiles` and the git renders (`render_git_identity`, `render_git_identity_label`, `render_allowed_signers`, `git_identity_problems`). The lib has no side effects, so other scripts can source it too. `install.sh` runs `main` only when it is executed: a shell that sources it gets only the functions, so one step can run alone (see Common commands). After a `preflight` (macOS + `git` checks) `install.sh` runs: `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `require_brew` (prints the Homebrew install command and stops when `brew` is missing) → `install_local_files` → `brew_sync` (one `brew bundle install --file=-` on the `brewfiles` text; with `--cleanup` then `brew_cleanup`) → `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins` → `install_zsh_config` → `install_aliases` → `install_git_config` (links only) → `install_git_identities` → `install_ghostty_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config` → `run_recon`. The local-layer stubs come first, so `~/.gitconfig` exists before any tool runs `git config --global`. Plugins (and the fnm-managed Node LTS) land before `.zshrc` so a shell opened mid-install never references missing plugins or runtimes.
+`install.sh` is the orchestrator. It sources `lib/common.sh`: the `print_*` helpers, the machine file reads (`machine_get`, `machine_groups`, `machine_identities`, ...), `brewfiles` and the git renders (`render_git_identity`, `render_git_identity_label`, `render_allowed_signers`, `git_identity_problems`). The lib has no side effects, so other scripts can source it too. `install.sh` runs `main` only when it is executed: a shell that sources it gets only the functions, so one step can run alone (see Common commands). After a `preflight` (macOS + `git` checks) `install.sh` runs: `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `require_brew` (prints the Homebrew install command and stops when `brew` is missing) → `install_local_files` → `brew_sync` (one `brew bundle install --file=-` on the `brewfiles` text; with `--cleanup` then `brew_cleanup`) → `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins` → `install_zsh_config` → `install_aliases` → `install_git_config` (links only) → `install_git_identities` → `install_ghostty_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config` → `install_macos_defaults` (only with `macos.defaults = true`) → `run_recon`. The local-layer stubs come first, so `~/.gitconfig` exists before any tool runs `git config --global`. Plugins (and the fnm-managed Node LTS) land before `.zshrc` so a shell opened mid-install never references missing plugins or runtimes.
 
 Configs are **symlinked**, not copied — the repo is the source of truth. Editing `zsh/.zshrc` (or any other tracked config) takes effect in new shells immediately, no re-install needed:
 
@@ -34,7 +34,7 @@ Configs are **symlinked**, not copied — the repo is the source of truth. Editi
 
 **Untracked, generated** (kept out of the repo because they contain identity or per-machine secrets):
 
-- `~/.config/dotfiles/machine.conf` — the machine file (git-config format), written by `machine_setup` from the answers. Keys: `packages.group`, `git.default`, `git.sign`, `identity.<label>.{name,email,signingKey,sshKey,folder}`, optional `colima.cpu` / `colima.memory`. `local/machine.conf.example` shows all of them. Without a terminal and without this file, `install.sh` stops and points to the example.
+- `~/.config/dotfiles/machine.conf` — the machine file (git-config format), written by `machine_setup` from the answers. Keys: `packages.group`, `git.default`, `git.sign`, `identity.<label>.{name,email,signingKey,sshKey,folder}`, `macos.defaults`, optional `colima.cpu` / `colima.memory`. `local/machine.conf.example` shows all of them. Without a terminal and without this file, `install.sh` stops and points to the example.
 
 - **Generated git files** — `install_git_identities` writes them on each run from the `identity` keys, with line 1 `# Generated by install.sh from ~/.config/dotfiles/machine.conf. Do not edit.`:
   - `~/.config/git/identity` — the `[user]` block of the default identity (`git.default`), the SSH signing block (when `git.sign` is true), then one `[includeIf "gitdir:<folder>"]` → `identity.<label>` rule for each folder of each other identity.
@@ -49,7 +49,7 @@ The `link_file` helper handles the symlink lifecycle: if the target already poin
 
 ### recon
 
-`recon` is a read-only executable in the repo root (`/bin/bash` 3.2, `set -euo pipefail`). It sources `lib/common.sh` and makes 12 checks. Each difference is one line: area, the difference, `fix:` and a hint. The last line is the summary, `recon: in sync (12 checks)` or `recon: 3 differences (12 checks, 1 skipped)`.
+`recon` is a read-only executable in the repo root (`/bin/bash` 3.2, `set -euo pipefail`). It sources `lib/common.sh` and `macos/defaults.sh` (for the settings list) and makes 13 checks. Each difference is one line: area, the difference, `fix:` and a hint. The last line is the summary, `recon: in sync (13 checks)` or `recon: 3 differences (13 checks, 1 skipped)`.
 
 | # | Area | Check | Fix hint |
 | --- | --- | --- | --- |
@@ -65,8 +65,9 @@ The `link_file` helper handles the symlink lifecycle: if the target already poin
 | 10 | `repo` | Tracked files with uncommitted changes (`git status --porcelain`) | move tool lines to the local layer, then `git restore` |
 | 11 | `brew` | `brew bundle check --no-upgrade --verbose` on the `brewfiles` text: `missing: cask zed` | `./install.sh` |
 | 12 | `brew` | `brew bundle cleanup` without `--force` on the same text: `extra: cask warp` | add it to a Brewfile, or `./install.sh --cleanup` |
+| 13 | `macos` | Only with `macos.defaults = true`: each line of `macos_settings` has its value (`macos_setting_matches`, `defaults read` only) | `macos/defaults.sh`, or `./install.sh` |
 
-- **Skips:** without a readable machine file, checks 4, 5, 7, 11 and 12 do not run. With a problem of the git keys (check 1), check 4 does not run. Without `brew` on PATH, one `brew` line replaces checks 11 and 12. `--quick` skips 11 and 12 (`10 checks`).
+- **Skips:** without a readable machine file, checks 4, 5, 7, 11, 12 and 13 do not run. With a problem of the git keys (check 1), check 4 does not run. Without `brew` on PATH, one `brew` line replaces checks 11 and 12. `--quick` skips 11 and 12 (`11 checks`). Check 13 has its number because it came later; it runs also with `--quick` (20 `defaults read` calls, about 0.1 s).
 - **Exit 3:** an `EXIT` trap turns any stop by `set -e` into exit 3, so that an error never looks like "1: differences". `install.sh` (`run_recon`) returns 0 for exit 1 and only warns for any other code.
 - **`diff_line` counts in the current shell.** Loops that call it read here-docs (`done <<EOF`), never a pipe: a pipe runs the loop in a subshell and loses the count.
 
@@ -90,6 +91,7 @@ The `link_file` helper handles the symlink lifecycle: if the target already poin
 - **A formula from a third-party tap needs trust on its `tap` line:** `tap "oven-sh/bun", trusted: { formula: "bun" }`. Homebrew loads a formula of a non-official tap only when the formula or its tap is trusted. `brew bundle install` applies the `trusted:` entries before it loads the other entries. `brew bundle cleanup --force` (`--cleanup`) sets the Homebrew trust store to the `trusted:` entries of the `brewfiles` text and removes all other trust, also trust from `brew trust`. A new formula from such a tap goes into the hash of its `tap` line. Trust the formula, not the whole tap.
 - **The `dev` group can be off.** `install_docker_plugins` links a docker CLI plugin only when it is installed; `install_colima_resources` and `install_fnm_node` skip when their tool is missing. Colima uses `colima.cpu` / `colima.memory` from the machine file, else the repo defaults (8 CPU, 16 GB).
 - **`install.sh`, `recon` and `lib/common.sh` run with `/bin/bash` 3.2.** No associative arrays, `mapfile`, `read -i` or `${x,,}`; under `set -u`, `"${a[@]}"` of an empty array fails. Use newline or space lists. The questions read stdin, so a loop over a list inside `machine_setup` reads that list from fd 3.
+- **`macos/defaults.sh` holds the one settings list.** `macos_settings` prints `DOMAIN KEY TYPE VALUE` lines; `macos_apply` (only when the file is executed) and `recon` check 13 (it sources the file) read the same list, and both compare with `macos_setting_matches` (`defaults read` prints a bool as 1 or 0; floats compare as numbers). The list has only keys that were set on the Mac where it was made, at their values: a key that is not set uses the macOS default, and writing it would change the Mac. A new setting is one line with the current value. The format has no `-currentHost` keys. `machine_setup` asks for `macos.defaults` (default: the current value, else n), so `machine_keep_other_keys` skips that key.
 - **Tracked-file changes are only reported.** Tool installers append to `~/.zshrc` and the git config, which are symlinks into the repo; `recon` check 10 lists uncommitted tracked changes and changes nothing.
 
 ### Conventions

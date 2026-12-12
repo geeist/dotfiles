@@ -1,5 +1,5 @@
 # ~/.config/dotfiles/machine.conf: the facts of this Mac (package groups, git
-# identities). This file is not in the repo.
+# identities, macOS settings). This file is not in the repo.
 #
 # Where:   ~/.config/dotfiles/machine.conf. On the first run, install.sh asks some
 #          questions and writes this file. `./install.sh --setup` asks again (the
@@ -45,6 +45,11 @@
 	signingKey = ~/.ssh/id_ed25519_side.pub
 	sshKey = ~/.ssh/id_ed25519_side
 	folder = ~/Developer/side/
+
+# macos.defaults: true applies the macOS settings of macos/defaults.sh (Finder,
+# Dock, keyboard, trackpad), and ./recon compares them with this Mac. Default false.
+[macos]
+	defaults = false
 
 # Optional: Colima resources (CPU count, memory in GB). Without these keys,
 # install.sh uses the repo defaults below. install.sh asks no question for them.
