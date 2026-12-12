@@ -2,13 +2,13 @@
 
 macOS dotfiles for zsh, [Rex](https://www.superlogical.com/rex), git and [Homebrew](https://brew.sh), with settings for Zed, Atuin, Starship and macOS. `./install.sh` sets up a Mac. `./recon` shows where a Mac differs from the repo.
 
-The configs are links into the repo, so the repo is the source of truth: when you edit a tracked file, the change is live in the next shell. The facts of each Mac (git identities, package groups) are in a machine file outside the repo. So you can fork the repo, and nothing private goes into it.
+The configs are links into the repo, so the repo is the source of truth. Each Mac keeps its git identities and package groups in a machine file outside the repo. You can fork the repo without sharing those details.
 
 ## Quick start
 
 You need:
 
-- macOS.
+- macOS on Apple silicon. On an Intel Mac, adjust the `/opt/homebrew` paths for Homebrew and Rust in `zsh/.zshrc`.
 - git, from the Xcode Command Line Tools: `xcode-select --install`.
 - Homebrew. When `brew` is missing, `install.sh` asks its questions, prints the Homebrew install command and stops. Install Homebrew, then run `./install.sh` again.
 
@@ -22,19 +22,20 @@ Steps:
    ./install.sh
    ```
 
-2. Answer the questions of the first run:
-   - the extra [package groups](#package-groups) (`core` is always installed),
-   - your name and your default e-mail,
-   - SSH signing of commits and tags, and the signing key (default `~/.ssh/id_ed25519.pub`),
-   - more [git identities](#git-identities), each for some folders,
-   - the [macOS settings](#macos-settings) (default: no).
+2. Answer the questions on the first run.
+   - Choose [package groups](#package-groups). Press Enter for all groups or type `none` for `core` only.
+   - Enter your name and default e-mail.
+   - Choose whether to sign commits and tags with SSH and which key to use (default `~/.ssh/id_ed25519.pub`). Optionally, give an SSH key for push.
+   - Add any [git identities](#git-identities) for specific folders. Enter one folder for each question.
+   - Give each key path with `~/` or `/` at the start. Keep keys outside the repo folder.
+   - Choose whether to apply the [macOS settings](#macos-settings). The default is no.
 
-   `install.sh` shows the [machine file](#machine-file) and writes it when you agree. Later runs ask nothing.
-3. When a key of the machine file is missing, `install.sh` makes it with `ssh-keygen`, which asks for a passphrase. Upload the new public key to your git host as an authentication key and as a signing key.
+   `install.sh` shows the [machine file](#machine-file) and writes it when you agree. Later runs use that file and skip these questions unless you pass `--setup`.
+3. If both files of a configured SSH key pair are missing, `ssh-keygen` creates the pair and asks for a passphrase, even on later runs. If only one file is missing, repair the pair manually. Upload each new public key to your git host for authentication and signing.
 4. Open a new terminal.
 5. Read the output of [`./recon`](#recon) at the end of the install. It lists what is still different, each with a fix. After a fix, run `./recon` again.
 
-You can run `install.sh` again at any time. It changes only what is missing or different. When a file is in the place of a link, `install.sh` backs it up as `<path>.bak.<epoch>` first.
+You can run `install.sh` again at any time. It changes what is missing or different, and it updates the zsh plugins and the Node.js LTS. Before it replaces a file with a link, it backs up the file as `<path>.bak.<epoch>`.
 
 ## Fork this repo
 
@@ -43,19 +44,18 @@ The repo has no names, e-mail addresses or keys: these are in the machine file. 
 | Topic | File | What to change |
 | --- | --- | --- |
 | Packages | `homebrew/<group>.Brewfile` | Remove what you do not use. A new file is a new group. |
-| Shell | `zsh/.zshrc` | Oh My Zsh plugins, the Go, Rust, Bun and fnm paths, the Colima `DOCKER_HOST`. |
+| Shell | `zsh/.zshrc` | Oh My Zsh plugins, the Go, Rust, Bun and fnm paths, the Colima `DOCKER_HOST` (only when Colima is installed and `DOCKER_HOST` is not set). |
 | Aliases | `zsh/aliases.sh` | Docker, Colima and kubectl shortcuts, and `developer` (`cd ~/Developer`). Keep what you use. |
 | Terminal | `rex/init.lua` | Rex key bindings. It has none yet. Rex keeps the theme and the font in its Settings window, not in the repo. |
 | Prompt | `starship/starship.toml` | It has only `command_timeout`. Add your Starship modules. |
 | Editor | `zed/settings.json` | Zed has no include file, so the whole file is shared. Keep private values out. |
 | History | `atuin/config.toml` | Only the keys that differ from the Atuin defaults. |
-| git | `git/config` | `core.editor = vim`, the pull and push settings, the aliases. |
+| git | `git/config` | `core.editor = vim`, the fetch, pull and push settings, the aliases. |
 | macOS | `macos/defaults.sh` | These are the values of the author. Put in your values, or answer no to the question. |
 
-- `zsh/.zshrc` expects Homebrew in `/opt/homebrew` (Apple silicon). On an Intel Mac, change these paths.
 - In `macos/defaults.sh`, put only keys that you set yourself, at the value of your Mac: `defaults read <domain> <key>`.
 - Line 1 of a Brewfile is the description that the setup question shows.
-- `ls`, `la`, `ll`, `tree` and `lt` in `zsh/aliases.sh` are functions, not aliases. They use [eza](https://github.com/eza-community/eza) only when stdin is a terminal, else the system `ls` and `tree`: eza reads file names from a stdin that is not a terminal, so in a script or an AI agent's shell it waits forever.
+- With [eza](https://github.com/eza-community/eza) installed, `zsh/aliases.sh` defines `ls`, `la`, `ll`, `tree` and `lt` as functions. They use eza only when stdin is a terminal. Otherwise they run the system `ls` or `tree`, because eza waits for input when stdin is not a terminal. Without eza, the file defines only `ls`, `la` and `ll` as listing aliases.
 
 These never go into the repo:
 
@@ -66,15 +66,15 @@ These never go into the repo:
 
 `.gitignore` ignores `*.local`, `*.bak.*` and `machine.conf`, so such a file in the repo folder is never committed.
 
-**The local layer** holds what is only for one Mac. Each tool has one untracked file outside the repo. The file loads after the repo config, so its values win. Put PATH entries, exports, aliases and packages for one Mac there, not into the tracked files.
+Put PATH entries, exports, aliases and packages for one Mac only into the [local files](#local-files). Each local file loads after the repo config, so its values win.
 
 ## Daily use
 
 - **Add a package:** add it to the right `homebrew/<group>.Brewfile`, then run `./install.sh`. For this Mac only, add it to `~/.config/homebrew/Brewfile.local`.
-- **Remove a package:** remove its line, then run `./install.sh --cleanup`.
-- **Edit a config:** save the file. The change is live in the next shell or git command.
+- **Remove a package:** remove its line, then run `./install.sh --cleanup`. It shows the packages that it removes and asks first.
+- **Edit a config.** A new shell picks up zsh changes. Git reads changes on its next command. To reload Rex, run `rex config reload`.
 - **Change the package groups, identities or macOS settings of this Mac:** run `./install.sh --setup`. Or edit the machine file, then run `./install.sh`.
-- **Get the changes of the repo:** `git pull`, then `./install.sh`.
+- **Update the repo.** Run `git pull`, read the [upgrade notes](#upgrade-notes), then run `./install.sh`.
 - **Check this Mac:** `./recon`, or `./recon --quick` without the Homebrew checks.
 - **Reload zsh:** `reload` (an alias for `source ~/.zshrc`).
 
@@ -83,21 +83,22 @@ These never go into the repo:
 ```sh
 ./install.sh            # set up or sync this Mac
 ./install.sh --setup    # ask the machine questions again, then install
-./install.sh --cleanup  # install, then uninstall the packages that are in no Brewfile of this Mac
+./install.sh --cleanup  # also remove packages that are in no Brewfile (asks first)
 ./install.sh --help
 ```
 
-- **`--setup`** needs a terminal. The current values are the defaults. The old file stays as `machine.conf.bak.<epoch>`. Keys without a question (for example `colima.cpu`) stay in the file.
-- **`--cleanup`** runs `brew bundle cleanup --force` on the same Brewfile text as the install: `core`, the groups of the machine file and `Brewfile.local`.
-- **Exit codes:** 0 when the install is done, also when `./recon` finds differences. Another code: `install.sh` stopped before the end.
+- **`--setup`** needs a terminal. It uses current values as defaults and saves the old file as `machine.conf.bak.<epoch>`. It rebuilds `packages.*`, `git.*`, `identity.*` and `macos.defaults`. Other keys such as `colima.cpu` carry over.
+- **`--cleanup`** runs after `brew bundle install`, with the same [package list](#package-groups). It shows each installed package that is in no Brewfile of this Mac, then asks before it removes them. Without a terminal, it removes nothing.
+- **Machine file check.** A problem in the machine file stops `install.sh` before Homebrew runs. Examples: a package group without a Brewfile, a key path that does not start with `~/` or `/`.
+- **Exit codes.** A completed install returns 0 even if `./recon` finds differences or fails. Both produce a warning. A nonzero exit means the installer stopped early.
 
 `install.sh` does these steps in this order:
 
-1. It asks the machine questions: on the first run, or with `--setup`.
+1. It asks the machine questions: on the first run, or with `--setup`. Then it checks the machine file.
 2. It makes the missing [local files](#local-files) from the templates in `local/`.
 3. It installs the Homebrew packages in one `brew bundle install`.
-4. It links the docker CLI plugins, sets the Colima resources (the first run starts Colima), and installs the latest Node.js LTS with fnm. It skips each tool that is not installed.
-5. It installs [Oh My Zsh](https://ohmyz.sh) and the plugins zsh-autosuggestions, zsh-syntax-highlighting and zsh-completions. Later runs update the plugins with `git pull --ff-only`.
+4. It links the Docker CLI plugins, configures Colima and installs the latest Node.js LTS with fnm. It skips missing tools. It starts Colima on first setup or to apply CPU or memory changes. If Colima is already running, it prints a restart command for those changes.
+5. It installs [Oh My Zsh](https://ohmyz.sh) and the plugins zsh-autosuggestions, zsh-syntax-highlighting and zsh-completions. Plugin updates use `git pull --ff-only`.
 6. It makes the [links](#links) and writes the [git identity files](#git-identities).
 7. It applies the [macOS settings](#macos-settings), only with `macos.defaults = true`.
 8. It runs [`./recon`](#recon).
@@ -124,17 +125,18 @@ The docker CLI plugins `docker-compose` and `docker-buildx` are linked into `~/.
 | Key | Meaning |
 | --- | --- |
 | `packages.group` | One line for each extra package group. `core` is always installed. |
-| `git.default` | The label of the default identity. The first run uses `default`. |
+| `git.default` | The default identity label (initially `default`). Use only lowercase letters, digits and hyphens in all identity labels. |
 | `git.sign` | Sign commits and tags with SSH. Default `true`. |
 | `identity.<label>.email` | Required for each identity. |
 | `identity.<label>.name` | Required for the default identity. Optional for the others. |
 | `identity.<label>.signingKey` | A public key. Default: the key of the default identity, else `~/.ssh/id_ed25519.pub`. |
-| `identity.<label>.sshKey` | Optional private key for push. |
-| `identity.<label>.folder` | One line for each folder that uses this identity. The default identity has no folder. |
+| `identity.<label>.sshKey` | Optional private key for push and fetch (`core.sshCommand`). Default: the `sshKey` of the default identity, else the normal SSH setup. |
+| `identity.<label>.folder` | One line for each folder that uses this identity. Required for each identity that is not the default. The default identity has no folder. |
 | `macos.defaults` | Apply the macOS settings, and let `./recon` check them. Default `false`. |
 | `colima.cpu`, `colima.memory` | Optional Colima resources (memory in GB). Default 8 CPU and 16 GB. No setup question. |
 
-- **Edit the file:** with an editor, or `git config -f ~/.config/dotfiles/machine.conf <key> <value>`. Then run `./install.sh`.
+- **Edit the file** with an editor or `git config -f ~/.config/dotfiles/machine.conf <key> <value>`. To append another `packages.group` or `identity.<label>.folder`, put `--add` before `<key>`. Then run `./install.sh`.
+- **Key paths** start with `~/` or `/`. Keep the keys outside the repo folder: `install.sh` stops on a key path in the repo.
 - **No terminal:** when the file is missing and there is no terminal for the questions, `install.sh` stops. Copy `local/machine.conf.example` to `~/.config/dotfiles/machine.conf`, edit it, then run `./install.sh` again.
 
 ## Package groups
@@ -149,23 +151,24 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 | `ai` | Claude Code, Codex, Antigravity, Open Code Review |
 | `apps` | Brave, Amethyst, Zed, superwhisper |
 
-- `install.sh`, `./recon` and `--cleanup` read one text: `core`, the selected groups, then `~/.config/homebrew/Brewfile.local`. So a package of a selected group or of the local file never counts as extra, and `--cleanup` never removes it.
+- `install.sh`, `./recon` and `--cleanup` read one text: `core`, the selected groups, then `~/.config/homebrew/Brewfile.local`. So a package of a selected group or of the local file never counts as extra, and `--cleanup` never removes it. A selected group without a Brewfile stops `install.sh`, and `./recon` then skips its Homebrew checks.
+- The local Brewfile only adds packages. It cannot remove a package of a group.
 - A tap goes into the group that needs it.
 - Homebrew loads a formula from a third-party tap only when it is trusted. Put the trust on the `tap` line: `tap "oven-sh/bun", trusted: { formula: "bun" }`. `--cleanup` removes all trust that is not in the Brewfiles.
 
 ## Local files
 
-`install.sh` copies each template from `local/` to its place, only when the file is missing. It never changes a local file that exists.
+`install.sh` copies each template of `local/` to its place, only when the file is missing. It never changes a local file that exists. It backs up a link to a missing file, then copies the template. It does not copy `local/machine.conf.example`: that file only shows the keys of the [machine file](#machine-file).
 
 | Tool | Local file | How it loads |
 | --- | --- | --- |
 | zsh | `~/.zshrc.local`, then `~/.zshrc.work` | The end of `zsh/.zshrc` sources each one that exists. `~/.zshrc.work` has no template. |
 | git | `~/.gitconfig` | Git reads it after `~/.config/git/config`. |
-| Rex | `~/.config/rex/local.lua` | The last lines of `rex/init.lua` load it with `require("local")`. Load a change into a running Rex with `rex config reload`. |
+| Rex | `~/.config/rex/local.lua` | The last lines of `rex/init.lua` load it with `require("local")`. |
 | Homebrew | `~/.config/homebrew/Brewfile.local` | `install.sh` installs it with the package groups. It can add packages, not remove them. |
 
 - **Keep `~/.gitconfig`, also when it is empty.** When it exists, `git config --global` writes into it. Without it, git writes into the repo file `git/config`.
-- **Lines that a tool installer adds:** some installers append lines to `~/.zshrc`, which is a link into the repo. `./recon` reports the changed repo file. Move the lines into `~/.zshrc.local`, then run `git restore zsh/.zshrc`.
+- **Installer edits.** Some tools append lines to `~/.zshrc`, a link into the repo. If `./recon` reports changes, review `git diff HEAD -- zsh/.zshrc`. Move only the lines the tool added to `~/.zshrc.local` and keep your other edits.
 
 ## Git identities
 
@@ -173,18 +176,17 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 
 | File | Content |
 | --- | --- |
-| `~/.config/git/identity` | The `[user]` block of the default identity, the SSH signing setup, then one `includeIf "gitdir:<folder>"` rule for each folder of the other identities. `git/config` includes this file. |
-| `~/.config/git/identity.<label>` | One file for each other identity: its `[user]` keys that are set, and `core.sshCommand` when it has an `sshKey`. |
-| `~/.config/git/allowed_signers` | One line for each identity: its e-mail and its signing key. With it, `git log --show-signature` shows `Good "git" signature`. |
+| `~/.config/git/identity` | The `[user]` block of the default identity, the SSH signing setup, its `sshKey`, then one `includeIf "gitdir:<folder>"` rule for each folder of the other identities. `git/config` includes this file. |
+| `~/.config/git/identity.<label>` | One file for each other identity: all values that it uses, also the values that it takes from the default identity. So two identities never mix in a folder. |
+| `~/.config/git/allowed_signers` | One line per identity whose public signing key exists. Git uses the e-mail and key to verify signatures. |
 
-- Line 1 of each file is `# Generated by install.sh from ~/.config/dotfiles/machine.conf. Do not edit.` Change the machine file, not these files.
+- Line 1 of each file is `# Generated by install.sh from ~/.config/dotfiles/machine.conf. Do not edit.` Change the machine file, not these files. When a file has a different line 1, or is a link, `install.sh` backs it up as `<path>.bak.<epoch>`, then writes it.
 - When you remove an identity, its `identity.<label>` file stays. `./recon` reports it; delete it.
 - With `git.sign = false`, the files have no signing setup, and `allowed_signers` is not written.
-- `install.sh` makes a missing key, but never changes a key that exists.
 - When two identities share a signing key, `git log --show-signature` shows the e-mail of the identity that comes first in the machine file. The signature is good. To see the correct e-mail, give each identity its own `signingKey`.
 - Identities do not go into `git/config` or `~/.gitconfig`. Git reads `~/.gitconfig` last, so a `[user]` key there wins in all folders.
 
-**Add an identity for some folders.** Add its keys to the machine file, then run only the git step. From the repo folder:
+**Add an identity for some folders.** Add its keys to the machine file, then run only the git step, from the repo folder. This step does not make the [local files](#local-files), so `~/.gitconfig` must exist first.
 
 ```sh
 git config -f ~/.config/dotfiles/machine.conf identity.client.email you@client.example
@@ -192,13 +194,13 @@ git config -f ~/.config/dotfiles/machine.conf --add identity.client.folder '~/De
 /bin/bash -c 'source ./install.sh; install_git_config; install_git_identities'
 ```
 
-The last line needs no Homebrew and changes nothing else. A full `./install.sh` does the same step, and `./install.sh --setup` asks for the identities again.
+The last line needs no Homebrew. It can replace both git [links](#links), generate SSH keys and update all generated identity files. A full `./install.sh` includes this step.
 
 ## macOS settings
 
 `macos/defaults.sh` holds a list of macOS settings (Finder, Dock, keyboard, trackpad) as `defaults` keys with their values. `install.sh` runs it only when the machine file has `macos.defaults = true`.
 
-- The script writes a key only when its value on this Mac is different. Then it restarts Finder or the Dock, when one of their keys changed. Keyboard and trackpad keys apply to apps that start after the change, some only after the next login.
+- The script writes a key only when its value on this Mac is different. Then it restarts Finder or the Dock, when one of their keys changed. `AppleShowAllExtensions` (in `NSGlobalDomain`) also restarts Finder. Keyboard and trackpad keys apply to apps that start after the change, some only after the next login.
 - The values are those of the Mac where the list was made. A key that was not set there uses the macOS default and is not in the list.
 - `./recon` (check 13) compares the list with this Mac, with `defaults read` only.
 - To run it alone: `macos/defaults.sh`. It ignores `macos.defaults`.
@@ -222,23 +224,49 @@ When all is correct, the only line is `recon: in sync (13 checks)`.
 
 | # | Area | What recon checks |
 | --- | --- | --- |
-| 1 | `machine` | The machine file exists and git can read it. `git.default` names an identity, the default identity has a name, each identity has an e-mail and a valid label, each package group has a Brewfile. |
-| 2 | `link` | Each [link](#links) points into the repo. The docker CLI plugins only when they are installed. |
-| 3 | `local` | The [local files](#local-files) that have a template exist. |
-| 4 | `git` | The [generated git files](#git-identities) have the text that the machine file gives. |
-| 5 | `git` | No generated `identity.<label>` file is left from an identity that you removed. |
-| 6 | `git` | `~/.gitconfig` and `git/config` have no `user.*` key and no `includeIf` rule. |
-| 7 | `key` | Each signing key and SSH key of the machine file exists. |
-| 8 | `zsh` | Oh My Zsh and its three plugins exist. |
-| 9 | `backup` | No `<path>.bak.<epoch>` backup from `install.sh` is next to a link. |
+| 1 | `machine` | The machine file exists and git can read it. `git.default` names an identity, and the default identity has a name. Each identity has an e-mail and a valid label, and each other identity has a folder. Key paths start with `~/` or `/` and are outside the repo. Each package group has a Brewfile. `git.sign` and `macos.defaults` are `true` or `false`. |
+| 2 | `link` | Each [link](#links) points into the repo, to a file that exists. Each docker CLI plugin that is installed points into Homebrew. |
+| 3 | `local` | The [local files](#local-files) that have a template exist as files. |
+| 4 | `git` | The [generated git files](#git-identities) are files, not links, with the text that the machine file gives. |
+| 5 | `git` | Each generated `identity.<label>` file belongs to a current non-default identity. |
+| 6 | `git` | Git can read `~/.gitconfig` and `git/config`. They have no `user.*` key and no `includeIf` rule. |
+| 7 | `key` | Each configured `sshKey` private key exists. With signing enabled, each public signing key also exists. |
+| 8 | `zsh` | The files of Oh My Zsh (`oh-my-zsh.sh`) and of its three plugins exist. |
+| 9 | `backup` | No `<path>.bak.<epoch>` backup from `install.sh` is next to a link, a local file or a generated git file. |
 | 10 | `repo` | No tracked file of the repo has uncommitted changes. |
 | 11 | `brew` | Each package of the Brewfiles of this Mac is installed (`missing: ...`). |
 | 12 | `brew` | Each installed package is in a Brewfile of this Mac (`extra: ...`). |
 | 13 | `macos` | Only with `macos.defaults = true`: each setting of `macos/defaults.sh` has its value on this Mac. |
 
-- **Exit codes:** 0 in sync, 1 differences, 2 usage error, 3 `recon` itself failed.
-- **Skipped checks:** without a machine file, checks 4, 5, 7, 11, 12 and 13 do not run. Without Homebrew, recon prints one `brew` line instead of checks 11 and 12. The summary line shows the number of skipped checks.
-- **No values in the output:** the lines name files, keys and labels, never an e-mail address or a key. You can paste them.
+- **Exit codes:** 0 in sync, 1 differences, 2 usage error, 3 a check could not complete or `recon` itself failed. For example, `brew bundle` or `git status` failed. Such a check prints its line, and the summary counts it.
+- **Skipped checks.** If the machine file is missing, unreadable or malformed, `recon` skips checks 4, 5, 7, 11, 12 and 13. It also skips check 4 for invalid git identities, and checks 11 and 12 for a package group problem. Only a full run warns when Homebrew is missing, with one `brew` line in place of checks 11 and 12. The summary counts skipped checks.
+- **No values in the output:** the lines name files, keys and labels. They never show an e-mail address, a key, an `includeIf` folder or the error text of a tool. You can paste them.
+
+## Upgrade notes
+
+- Rex replaced Ghostty. Delete the old link `~/.config/ghostty/config`. It points to a deleted file. No group includes the `ghostty` cask now, so `--cleanup` removes it unless `~/.config/homebrew/Brewfile.local` lists it.
+- These packages left the shared groups. To keep one, copy its line into `~/.config/homebrew/Brewfile.local`, with the tap line and the options. `./install.sh --cleanup` shows the packages that it removes and asks first.
+
+  ```ruby
+  tap "ariga/tap", trusted: { formula: "atlas" }
+  brew "ariga/tap/atlas"
+  brew "aiven-client"
+  brew "buf"
+  brew "conftest"
+  brew "herdr"
+  brew "poppler"
+  brew "postgresql@18", link: true
+  brew "temporal"
+  brew "trivy"
+  cask "chatgpt"
+  cask "claude"
+  cask "coderabbit"
+  cask "herdr-app"
+  cask "jetbrains-toolbox"
+  ```
+
+- Each generated `identity.<label>` file now has all values of its identity. `./recon` reports the old files. Run `./install.sh` to write them again.
+- `git/config` no longer has `fetch.pruneTags`. `git fetch` now keeps local tags that the remote does not have.
 
 ## Layout
 

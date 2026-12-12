@@ -11,7 +11,8 @@
 # All values below are placeholders.
 
 # Package groups: one line for each homebrew/<group>.Brewfile that this Mac
-# installs. core is always installed and is not in this file.
+# installs. core is always installed and is not in this file. A group without its
+# Brewfile stops install.sh.
 [packages]
 	group = dev
 	group = cloud
@@ -29,9 +30,12 @@
 # name:       required for the default identity. Optional for the others (git then
 #             uses the name of the default identity).
 # signingKey: path of a public key. Default: the key of the default identity.
-# sshKey:     optional private key for push (becomes core.sshCommand).
-# folder:     one line for each folder (gitdir) that uses this identity. The default
-#             identity has no folder.
+# sshKey:     optional private key for push (becomes core.sshCommand). Default: the
+#             sshKey of the default identity; without one, the normal SSH setup.
+# folder:     one line for each folder (gitdir) that uses this identity. Required
+#             for each identity that is not the default. The default identity has
+#             no folder.
+# A key path starts with ~/ or /, and the key is outside the dotfiles repo.
 [identity "work"]
 	name = Your Name
 	email = you@work.example

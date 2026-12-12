@@ -74,9 +74,10 @@ macos_apply() {
     defaults write "$domain" "$key" "-$type" "$value" </dev/null
     print_success "Set $domain $key = $value"
     changed=$((changed + 1))
-    case "$domain" in
-      com.apple.finder) restart="$restart Finder" ;;
-      com.apple.dock) restart="$restart Dock" ;;
+    # AppleShowAllExtensions is in NSGlobalDomain, but Finder reads it.
+    case "$domain $key" in
+      "com.apple.finder "* | "NSGlobalDomain AppleShowAllExtensions") restart="$restart Finder" ;;
+      "com.apple.dock "*) restart="$restart Dock" ;;
       *) other=1 ;;
     esac
   done <<EOF

@@ -54,11 +54,15 @@ fi
 # User commands: some apps and tools put their commands here
 export PATH="$PATH:$HOME/.local/bin"
 
-# Colima docker socket (for tools that ignore docker contexts, e.g. testcontainers)
-export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
-# Path testcontainers bind-mounts into the Ryuk reaper container; Colima's host
-# socket isn't at /var/run/docker.sock, but Ryuk expects that canonical path inside.
-export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+# Colima docker socket (for tools that ignore docker contexts, e.g. testcontainers).
+# Only when Colima is installed and DOCKER_HOST is not set: a Mac without the dev
+# group, or with Docker Desktop, keeps its own Docker setup.
+if [[ -z ${DOCKER_HOST:-} ]] && command -v colima >/dev/null 2>&1; then
+  export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+  # Path testcontainers bind-mounts into the Ryuk reaper container; Colima's host
+  # socket is not at /var/run/docker.sock, but Ryuk expects that path inside.
+  export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+fi
 
 # Advanced docker functions
 dockershell() {
@@ -130,14 +134,31 @@ if command -v fzf &>/dev/null; then
   [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
   # Custom functions using fzf
-  fcd() {
-    local dir
-    dir=$(fd --type d 2>/dev/null | fzf --preview 'eza --tree --level=2 {}' || find . -type d 2>/dev/null | fzf) && cd "$dir"
+  # _fzf_pick TYPE PREVIEW: one folder (d) or file (f) below the current folder,
+  # from fd, else from find. One picker: Escape gives nothing, not a second picker.
+  _fzf_pick() {
+    if command -v fd >/dev/null 2>&1; then
+      fd --type "$1" | fzf --preview "$2"
+    else
+      find . -mindepth 1 -type "$1" 2>/dev/null | fzf --preview "$2"
+    fi
   }
 
+  fcd() {
+    local dir
+    dir=$(_fzf_pick d 'eza --tree --level=2 {}') && [[ -n $dir ]] && cd "$dir"
+  }
+
+  # Opens the file in $VISUAL, else in Zed or VS Code, else in $EDITOR.
   fcode() {
-    local file
-    file=$(fd --type f 2>/dev/null | fzf --preview 'bat --color=always {}' || find . -type f 2>/dev/null | fzf) && code "$file"
+    local file editor=${VISUAL:-}
+    if [[ -z $editor ]]; then
+      if command -v zed >/dev/null 2>&1; then editor=zed
+      elif command -v code >/dev/null 2>&1; then editor=code
+      else editor=${EDITOR:-vi}
+      fi
+    fi
+    file=$(_fzf_pick f 'bat --color=always {}') && [[ -n $file ]] && ${=editor} "$file"
   }
 
   # Git integration with fzf
@@ -177,11 +198,14 @@ eval "$(starship init zsh)"
 # LOAD EXTERNAL CONFIGURATIONS
 # ============================================================================
 
+# `if`, not `[[ ]] &&`: a missing file then gives status 0, so `reload` (source
+# ~/.zshrc) does not fail on a Mac without ~/.zshrc.work.
+
 # Load aliases from separate file
-[[ -f "$HOME/.config/zsh/aliases.sh" ]] && source "$HOME/.config/zsh/aliases.sh"
+if [[ -f "$HOME/.config/zsh/aliases.sh" ]]; then source "$HOME/.config/zsh/aliases.sh"; fi
 
 # Load local customizations if they exist
-[[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
+if [[ -f ~/.zshrc.local ]]; then source ~/.zshrc.local; fi
 
 # Load any work-specific configurations
-[[ -f ~/.zshrc.work ]] && source ~/.zshrc.work
+if [[ -f ~/.zshrc.work ]]; then source ~/.zshrc.work; fi

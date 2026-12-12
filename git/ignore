@@ -2,7 +2,9 @@
 .DS_Store
 .AppleDouble
 .LSOverride
-Icon
+# Finder's custom folder icon: the file name is Icon and a carriage return (\r).
+# [!!-~] is one character that is not printable, so Icon and Icons stay visible.
+Icon[!!-~]
 ._*
 .Spotlight-V100
 .Trashes

@@ -7,6 +7,8 @@
 #          ~/.config/dotfiles/machine.conf and this file together. `./recon` and
 #          `./install.sh --cleanup` read the same files, so packages in this file never
 #          count as drift and are never uninstalled.
+# Limits:  this file only adds packages. It cannot remove a package of a group, or
+#          change the options of a package that a group has.
 # Install only this file: brew bundle install --file ~/.config/homebrew/Brewfile.local
 #
 # Examples:

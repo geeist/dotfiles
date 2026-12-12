@@ -34,24 +34,41 @@ tilde_path() {
 # identities). It is in git-config format; local/machine.conf.example shows all keys.
 # A missing file or a missing key gives the default (or nothing).
 
+# git_file_config FILE ARGS...: git config on FILE only. The system and global git
+# files stay out: an error in ~/.gitconfig must not make a read of FILE fail, or
+# give an empty list of package groups.
+git_file_config() {
+  local file="$1"
+  shift
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git config -f "$file" "$@"
+}
+
 # machine_get KEY [DEFAULT]: the last value of KEY, or DEFAULT.
 machine_get() {
-  git config -f "$MACHINE_CONF" --get "$1" 2>/dev/null || printf '%s\n' "${2-}"
+  git_file_config "$MACHINE_CONF" --get "$1" 2>/dev/null || printf '%s\n' "${2-}"
 }
 
 # machine_get_path KEY [DEFAULT]: like machine_get, with a leading ~ expanded.
 machine_get_path() {
-  git config -f "$MACHINE_CONF" --type=path --get "$1" 2>/dev/null || printf '%s\n' "${2-}"
+  git_file_config "$MACHINE_CONF" --type=path --get "$1" 2>/dev/null || printf '%s\n' "${2-}"
 }
 
-# machine_get_bool KEY DEFAULT: prints true or false.
+# machine_get_bool KEY DEFAULT: prints true or false. An invalid value also gives
+# DEFAULT: machine_bool_problem reports it.
 machine_get_bool() {
-  git config -f "$MACHINE_CONF" --type=bool --get "$1" 2>/dev/null || printf '%s\n' "$2"
+  git_file_config "$MACHINE_CONF" --type=bool --get "$1" 2>/dev/null || printf '%s\n' "$2"
+}
+
+# machine_bool_problem KEY: one line when KEY is set, but is not true or false.
+machine_bool_problem() {
+  git_file_config "$MACHINE_CONF" --get "$1" >/dev/null 2>&1 || return 0
+  git_file_config "$MACHINE_CONF" --type=bool --get "$1" >/dev/null 2>&1 && return 0
+  echo "$1 is not true or false"
 }
 
 # machine_get_all KEY: all values of KEY, one per line, in file order.
 machine_get_all() {
-  git config -f "$MACHINE_CONF" --get-all "$1" 2>/dev/null || true
+  git_file_config "$MACHINE_CONF" --get-all "$1" 2>/dev/null || true
 }
 
 # machine_groups: the extra package groups of this Mac, one per line.
@@ -61,9 +78,28 @@ machine_groups() {
 
 # machine_identities: the identity labels, one per line, in file order.
 machine_identities() {
-  git config -f "$MACHINE_CONF" --name-only --list 2>/dev/null \
+  git_file_config "$MACHINE_CONF" --name-only --list 2>/dev/null \
     | sed -n 's/^identity\.\(.*\)\.[^.]*$/\1/p' \
     | awk '!seen[$0]++'
+}
+
+# machine_group_problems: one line for each package group of the machine file
+# that has an invalid name or no Brewfile. The lines never show an invalid name:
+# people paste the output of recon.
+machine_group_problems() {
+  local group
+  while IFS= read -r group; do
+    [ -n "$group" ] || continue
+    case "$group" in
+      *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
+        echo "a package group name has a character other than a letter, a digit, _ or -"
+        continue
+        ;;
+    esac
+    [ -f "$(group_brewfile "$group")" ] || echo "package group \"$group\" has no homebrew/$group.Brewfile"
+  done <<EOF
+$(machine_groups)
+EOF
 }
 
 # --- Package groups -----------------------------------------------------------
@@ -94,7 +130,8 @@ group_summary() {
 # brewfiles: prints the core Brewfile, the Brewfiles of the groups in the machine
 # file, then ~/.config/homebrew/Brewfile.local (if it exists). `brew bundle` reads
 # this text from stdin (--file=-). A group without a Brewfile gives a warning on
-# stderr and is skipped.
+# stderr and is skipped: so install.sh and recon check the groups first
+# (machine_group_problems), and --cleanup never runs with a group left out.
 brewfiles() {
   local group done_groups=" core "
   cat "$(group_brewfile core)"
@@ -117,6 +154,31 @@ EOF
   fi
 }
 
+# brew_cleanup_list: reads the output of `brew bundle cleanup` (without --force)
+# from stdin. Prints one "KIND NAME" line for each package or tap that it would
+# remove. KIND is formula, cask, tap, or another kind in lowercase.
+brew_cleanup_list() {
+  local line kind="" word
+  while IFS= read -r line; do
+    case "$line" in
+      "Would uninstall casks:") kind=cask; continue ;;
+      "Would uninstall formulae:") kind=formula; continue ;;
+      "Would untap:") kind=tap; continue ;;
+      "Would uninstall "*":")
+        kind="${line#Would uninstall }"
+        kind="$(printf '%s' "${kind%:}" | tr '[:upper:]' '[:lower:]')"
+        continue
+        ;;
+      Would* | Run* | "==>"* | Warning:* | Error:* | "") kind=""; continue ;;
+    esac
+    [ -n "$kind" ] || continue
+    # On a terminal, brew prints the names in columns: split the line into words.
+    set -f
+    for word in $line; do printf '%s %s\n' "$kind" "$word"; done
+    set +f
+  done
+}
+
 # --- Generated git files ------------------------------------------------------
 # install.sh writes three kinds of files from the identity keys of the machine file:
 # ~/.config/git/identity (the default identity, signing, one includeIf rule for each
@@ -135,6 +197,23 @@ expand_tilde() {
     "~/"*) printf '%s/%s\n' "$HOME" "${1#"~/"}" ;;
     *) printf '%s\n' "$1" ;;
   esac
+}
+
+# key_path_problem PATH: one line when PATH is not a good path for a key. It must
+# start with ~/ or /, and it must be outside this repo, which can be public.
+key_path_problem() {
+  case "$1" in
+    "~/"* | /*) ;;
+    *) echo "give a path that starts with ~/ or /"; return 0 ;;
+  esac
+  case "$(expand_tilde "$1")/" in
+    "$DOTFILES_DIR"/*) echo "the key is in the dotfiles repo: keep keys outside the repo" ;;
+  esac
+}
+
+# shell_quote TEXT: TEXT in single quotes, as one word for sh.
+shell_quote() {
+  printf "'%s'\n" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
 # git_escape TEXT: TEXT with a backslash before each \ and ".
@@ -158,6 +237,11 @@ git_default_label() {
   machine_get git.default default
 }
 
+# git_label_ok LABEL: returns 0 when LABEL has only lowercase letters, digits and -.
+git_label_ok() {
+  case "$1" in "" | *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) return 1 ;; esac
+}
+
 # git_signing_key LABEL: the signing key of LABEL as the machine file writes it
 # (with ~): its own signingKey, else the key of the default identity, else
 # ~/.ssh/id_ed25519.pub.
@@ -168,27 +252,62 @@ git_signing_key() {
   printf '%s\n' "$key"
 }
 
+# git_ssh_key LABEL: the private key for push of LABEL: its own sshKey, else the
+# sshKey of the default identity, else nothing (the normal SSH setup).
+git_ssh_key() {
+  local key
+  key="$(machine_get "identity.$1.sshKey")"
+  [ -n "$key" ] || key="$(machine_get "identity.$(git_default_label).sshKey")"
+  printf '%s\n' "$key"
+}
+
+# git_any_ssh_key: returns 0 when an identity of the machine file has an sshKey.
+git_any_ssh_key() {
+  git_file_config "$MACHINE_CONF" --get-regexp '^identity\..*\.sshkey$' >/dev/null 2>&1
+}
+
+# git_ssh_command KEY: the core.sshCommand value for the private key KEY.
+git_ssh_command() {
+  printf 'ssh -i %s -o IdentitiesOnly=yes\n' "$(shell_quote "$(expand_tilde "$1")")"
+}
+
 # git_identity_problems: one line for each problem of the git keys in the machine
-# file. No output: the generated files can be written.
+# file. No output: the generated files can be written. The lines name keys and
+# valid labels, never a value: people paste the output of recon.
 git_identity_problems() {
-  local def labels label
+  local def labels label kind key problem
   def="$(git_default_label)"
   labels="$(machine_identities)"
-  case "
+  if ! git_label_ok "$def"; then
+    echo "git.default is not a valid label: use lowercase letters, digits and - only"
+  else
+    case "
 $labels
 " in
-    *"
+      *"
 $def
 "*) ;;
-    *) echo "git.default is \"$def\", but the file has no [identity \"$def\"] section" ;;
-  esac
-  [ -n "$(machine_get "identity.$def.name")" ] || echo "identity.$def.name is missing: the default identity needs a name"
+      *) echo "git.default is \"$def\", but the file has no [identity \"$def\"] section" ;;
+    esac
+    [ -n "$(machine_get "identity.$def.name")" ] || echo "identity.$def.name is missing: the default identity needs a name"
+  fi
+  machine_bool_problem git.sign
   while IFS= read -r label; do
     [ -n "$label" ] || continue
-    case "$label" in
-      *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) echo "identity \"$label\": use lowercase letters, digits and - only in a label" ;;
-    esac
+    if ! git_label_ok "$label"; then
+      echo "an identity label has a character other than lowercase letters, digits and -"
+      continue
+    fi
     [ -n "$(machine_get "identity.$label.email")" ] || echo "identity.$label.email is missing"
+    if [ "$label" != "$def" ] && [ -z "$(machine_get_all "identity.$label.folder")" ]; then
+      echo "identity.$label.folder is missing: an identity that is not the default needs a folder"
+    fi
+    for kind in signingKey sshKey; do
+      key="$(machine_get "identity.$label.$kind")"
+      [ -n "$key" ] || continue
+      problem="$(key_path_problem "$key")"
+      [ -z "$problem" ] || echo "identity.$label.$kind: $problem"
+    done
   done <<LABELS
 $labels
 LABELS
@@ -196,7 +315,7 @@ LABELS
 
 # render_git_identity: the text of ~/.config/git/identity.
 render_git_identity() {
-  local def name email label folder
+  local def name email ssh label folder
   def="$(git_default_label)"
   name="$(machine_get "identity.$def.name")"
   email="$(machine_get "identity.$def.email")"
@@ -209,7 +328,9 @@ render_git_identity() {
     printf '%s\n' "" "[commit]" "	gpgsign = true" "[tag]" "	gpgsign = true" "[gpg]" "	format = ssh" \
       '[gpg "ssh"]' "	allowedSignersFile = ~/.config/git/allowed_signers"
   fi
-  # The rules come after [user], so they win in their folders.
+  ssh="$(machine_get "identity.$def.sshKey")"
+  [ -z "$ssh" ] || printf '\n[core]\n\tsshCommand = %s\n' "$(git_value "$(git_ssh_command "$ssh")")"
+  # The rules come after [user] and [core], so they win in their folders.
   while IFS= read -r label; do
     [ -n "$label" ] && [ "$label" != "$def" ] || continue
     while IFS= read -r folder; do
@@ -225,21 +346,29 @@ LABELS
 }
 
 # render_git_identity_label LABEL: the text of ~/.config/git/identity.LABEL, for an
-# identity that is not the default. Only the keys that are set: git takes the
-# others from the default identity.
+# identity that is not the default. It has all the keys of LABEL: its own values,
+# else those of the default identity. So when a folder of LABEL is in a folder of
+# another identity, LABEL takes no value from that identity.
 render_git_identity_label() {
-  local label="$1" name email key ssh
+  local label="$1" def name email ssh
+  def="$(git_default_label)"
   name="$(machine_get "identity.$label.name")"
+  [ -n "$name" ] || name="$(machine_get "identity.$def.name")"
   email="$(machine_get "identity.$label.email")"
-  key="$(machine_get "identity.$label.signingKey")"
-  ssh="$(machine_get "identity.$label.sshKey")"
-  [ "$(machine_get_bool git.sign true)" = true ] || key=""
+  ssh="$(git_ssh_key "$label")"
   echo "$GENERATED_LINE"
   echo "[user]"
   [ -z "$name" ] || printf '\tname = %s\n' "$(git_value "$name")"
   [ -z "$email" ] || printf '\temail = %s\n' "$(git_value "$email")"
-  [ -z "$key" ] || printf '\tsigningkey = %s\n' "$(git_value "$key")"
-  [ -z "$ssh" ] || printf '\n[core]\n\tsshCommand = %s\n' "$(git_value "ssh -i $ssh -o IdentitiesOnly=yes")"
+  if [ "$(machine_get_bool git.sign true)" = true ]; then
+    printf '\tsigningkey = %s\n' "$(git_value "$(git_signing_key "$label")")"
+  fi
+  if [ -n "$ssh" ]; then
+    printf '\n[core]\n\tsshCommand = %s\n' "$(git_value "$(git_ssh_command "$ssh")")"
+  elif git_any_ssh_key; then
+    # The normal SSH setup, also inside a folder of an identity with an sshKey.
+    printf '\n[core]\n\tsshCommand = ssh\n'
+  fi
 }
 
 # render_allowed_signers: the text of ~/.config/git/allowed_signers, one line for

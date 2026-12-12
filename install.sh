@@ -6,6 +6,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$SCRIPT_DIR/lib/common.sh"
 
+# 1 with --cleanup (main sets it). A shell that sources this file keeps 0.
+CLEANUP=0
+
 preflight() {
   if [[ "$OSTYPE" != darwin* ]]; then
     print_error "This installer is macOS-only (detected: $OSTYPE)."
@@ -36,8 +39,14 @@ backup_file() {
   fi
 }
 
+# link_file SRC DST: makes DST a link to SRC. It stops when SRC is missing, so a
+# step whose repo file was removed never makes a broken link.
 link_file() {
   local src="$1" dst="$2"
+  if [ ! -e "$src" ]; then
+    print_error "$src is missing: $dst not linked. Restore the file, or remove its install step."
+    return 1
+  fi
   mkdir -p "$(dirname "$dst")"
   if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
     print_status "$(basename "$dst") already linked"
@@ -51,10 +60,20 @@ link_file() {
   print_success "Linked $dst → $src"
 }
 
+# copy_if_missing SRC DST: copies the template SRC to DST when DST is missing. A
+# file at DST (also a link to a file) stays as it is. A link to a missing file is
+# backed up, then replaced. Something else at DST (a folder) gets a warning.
 copy_if_missing() {
   local src="$1" dst="$2"
-  if [ -e "$dst" ] || [ -L "$dst" ]; then
+  if [ -f "$dst" ]; then
     print_status "$dst already exists"
+    return
+  elif [ -L "$dst" ] && [ ! -e "$dst" ]; then
+    print_warning "$dst is a link to a missing file: replacing it with the template"
+    backup_file "$dst"
+    rm -f "$dst"
+  elif [ -e "$dst" ]; then
+    print_warning "$dst exists, but is not a file. Move it away, then run ./install.sh again."
     return
   fi
   mkdir -p "$(dirname "$dst")"
@@ -75,7 +94,7 @@ ask() {
   [ -z "$__ask_shown" ] || __ask_prompt="$__ask_prompt [$__ask_shown]"
   if ! read -r -p "$__ask_prompt: " __ask_answer; then
     echo
-    print_error "No answer (end of input). $(tilde_path "$MACHINE_CONF") was not written."
+    print_error "No answer (end of input): install.sh stopped."
     exit 1
   fi
   [ -n "$__ask_answer" ] || __ask_answer="${3-}"
@@ -107,9 +126,24 @@ ask_email() {
   done
 }
 
+# ask_key VAR PROMPT DEFAULT [SHOWN [NONE]]: like ask, for the path of a key. It
+# asks again until key_path_problem accepts the path. The answer NONE gives "".
+ask_key() {
+  local __key_answer __key_problem
+  while :; do
+    ask __key_answer "$2" "$3" "${4-$3}"
+    if [ -n "${5-}" ] && [ "$__key_answer" = "$5" ]; then __key_answer=""; fi
+    [ -n "$__key_answer" ] || break
+    __key_problem="$(key_path_problem "$__key_answer")"
+    [ -n "$__key_problem" ] || break
+    print_warning "$__key_problem"
+  done
+  printf -v "$1" '%s' "$__key_answer"
+}
+
 # machine_add KEY VALUE: adds one line to the new machine file.
 machine_add() {
-  git config -f "$MACHINE_TMP" --add "$1" "$2"
+  git_file_config "$MACHINE_TMP" --add "$1" "$2"
 }
 
 # machine_ask_groups DEFAULT: shows the groups and adds the answer to the new file.
@@ -146,38 +180,63 @@ EOF
   set +f
 }
 
+# machine_ask_folders VAR LABEL: asks for the folders of LABEL, one folder for each
+# question, so a folder name can have spaces. The current folders are the
+# defaults. Sets VAR to the folders, one per line. It asks until VAR has a folder.
+machine_ask_folders() {
+  local __f_list="" __f_answer __f_folder __f_prompt
+  while IFS= read -r __f_folder <&4; do
+    [ -n "$__f_folder" ] || continue
+    ask __f_answer "Folder for \"$2\" (none: remove it)" "$__f_folder"
+    [ "$__f_answer" = none ] || __f_list="$__f_list$__f_answer
+"
+  done 4<<EOF
+$(machine_get_all "identity.$2.folder")
+EOF
+  while :; do
+    __f_prompt="Folder for \"$2\""
+    [ -z "$__f_list" ] || __f_prompt="Another folder for \"$2\" (Enter: no more)"
+    ask __f_answer "$__f_prompt"
+    if [ -n "$__f_answer" ]; then
+      __f_list="$__f_list$__f_answer
+"
+    elif [ -n "$__f_list" ]; then
+      break
+    else
+      print_warning "Give one folder or more."
+    fi
+  done
+  printf -v "$1" '%s' "$__f_list"
+}
+
 # machine_ask_identity LABEL SIGN: asks the keys of one folder identity and adds
 # them to the new file. The values in the current file are the defaults.
 machine_ask_identity() {
   local label="$1" sign="$2" name email folders key ssh current folder
   name="$(machine_get "identity.$label.name")"
   ask_email email "E-mail for \"$label\"" "$(machine_get "identity.$label.email")"
-  folders="$(machine_get_all "identity.$label.folder" | tr '\n' ' ' | sed 's/ *$//')"
-  while :; do
-    ask folders "Folders for \"$label\" (space-separated)" "$folders"
-    [ -z "$folders" ] || break
-    print_warning "Give one folder or more."
-  done
+  machine_ask_folders folders "$label"
   key="$(machine_get "identity.$label.signingKey")"
   if [ "$sign" = true ]; then
     current="$key"
-    ask key "Signing key for \"$label\" (default: the key of the default identity)" "$current" "${current:-default key}"
-    case "$key" in default | "default key") key="" ;; esac
+    ask_key key "Signing key for \"$label\" (default: the key of the default identity)" \
+      "$current" "${current:-default}" default
   fi
   current="$(machine_get "identity.$label.sshKey")"
-  ask ssh "SSH key for push for \"$label\" (none: the normal SSH setup)" "$current" "${current:-none}"
-  [ "$ssh" != none ] || ssh=""
+  ask_key ssh "SSH key for push for \"$label\" (none: the SSH key of the default identity)" \
+    "$current" "${current:-none}" none
 
   [ -z "$name" ] || machine_add "identity.$label.name" "$name"
   machine_add "identity.$label.email" "$email"
   [ -z "$key" ] || machine_add "identity.$label.signingKey" "$key"
   [ -z "$ssh" ] || machine_add "identity.$label.sshKey" "$ssh"
-  set -f
-  for folder in $folders; do
+  while IFS= read -r folder; do
+    [ -n "$folder" ] || continue
     case "$folder" in */) ;; *) folder="$folder/" ;; esac
     machine_add "identity.$label.folder" "$folder"
-  done
-  set +f
+  done <<EOF
+$folders
+EOF
 }
 
 # machine_keep_other_keys: copies the keys that have no question (for example
@@ -190,15 +249,15 @@ machine_keep_other_keys() {
     if [ "$key" = "$entry" ]; then value=true; else value="${entry#*$'\n'}"; fi
     case "$key" in packages.* | git.* | identity.* | macos.defaults) continue ;; esac
     machine_add "$key" "$value"
-  done < <(git config -f "$MACHINE_CONF" -z --list 2>/dev/null || true)
+  done < <(git_file_config "$MACHINE_CONF" -z --list 2>/dev/null || true)
 }
 
 machine_setup() {
-  local setup="$1" groups label name_answer email_answer sign key other new_label labels macos
+  local setup="$1" groups label name_answer email_answer sign key ssh current other new_label labels macos
 
-  if [ -f "$MACHINE_CONF" ] && ! git config -f "$MACHINE_CONF" --list >/dev/null 2>&1; then
+  if [ -f "$MACHINE_CONF" ] && ! git_file_config "$MACHINE_CONF" --list >/dev/null 2>&1; then
     print_error "$(tilde_path "$MACHINE_CONF") has a syntax error:"
-    git config -f "$MACHINE_CONF" --list 2>&1 >/dev/null | sed 's/^/  /' || true
+    git_file_config "$MACHINE_CONF" --list 2>&1 >/dev/null | sed 's/^/  /' || true
     [ "$setup" -eq 1 ] || { print_error "Correct the file, or run ./install.sh --setup."; exit 1; }
   fi
   if [ -f "$MACHINE_CONF" ] && [ "$setup" -eq 0 ]; then
@@ -248,18 +307,25 @@ machine_setup() {
   fi
   key="$(machine_get "identity.$label.signingKey")"
   if [ "$sign" = true ]; then
-    ask key "Signing key" "${key:-$DEFAULT_SIGNING_KEY}"
+    ask_key key "Signing key" "${key:-$DEFAULT_SIGNING_KEY}"
   fi
+  current="$(machine_get "identity.$label.sshKey")"
+  ask_key ssh "SSH key for push (none: the normal SSH setup)" "$current" "${current:-none}" none
   machine_add git.default "$label"
   machine_add git.sign "$sign"
   machine_add "identity.$label.name" "$name_answer"
   machine_add "identity.$label.email" "$email_answer"
   [ -z "$key" ] || machine_add "identity.$label.signingKey" "$key"
+  [ -z "$ssh" ] || machine_add "identity.$label.sshKey" "$ssh"
   labels=" $label "
 
   # 5. Folder identities: the current ones first, then new ones
   while IFS= read -r other <&3; do
     [ -n "$other" ] && [ "$other" != "$label" ] || continue
+    if ! git_label_ok "$other"; then
+      print_warning "An identity label has a character other than lowercase letters, digits and -: not kept."
+      continue
+    fi
     if ask_yes_no "Keep the identity \"$other\" ($(machine_get "identity.$other.email"))?" y; then
       machine_ask_identity "$other" "$sign"
       labels="$labels$other "
@@ -270,12 +336,10 @@ EOF
   while ask_yes_no "Add an identity for some folders?" n; do
     while :; do
       ask new_label "Label (lowercase letters, digits and -)"
-      case "$new_label" in
-        "" | *[!abcdefghijklmnopqrstuvwxyz0123456789-]*)
-          print_warning "Use lowercase letters, digits and - only."
-          continue
-          ;;
-      esac
+      if ! git_label_ok "$new_label"; then
+        print_warning "Use lowercase letters, digits and - only."
+        continue
+      fi
       case "$labels" in *" $new_label "*) print_warning "\"$new_label\" exists already." ;; *) break ;; esac
     done
     machine_ask_identity "$new_label" "$sign"
@@ -304,6 +368,20 @@ EOF
   mv "$MACHINE_TMP" "$MACHINE_CONF"
   trap - EXIT
   print_success "Wrote $(tilde_path "$MACHINE_CONF")"
+}
+
+# machine_check: stops when the machine file has a problem, before Homebrew runs.
+# A package group without a Brewfile also stops it: else --cleanup would remove
+# the packages of that group.
+machine_check() {
+  local problems line
+  problems="$(git_identity_problems; machine_group_problems; machine_bool_problem macos.defaults)"
+  [ -n "$problems" ] || return 0
+  while IFS= read -r line; do print_error "$line"; done <<PROBLEMS
+$problems
+PROBLEMS
+  print_error "Correct $(tilde_path "$MACHINE_CONF") (or run ./install.sh --setup), then run ./install.sh again."
+  exit 1
 }
 
 # The local layer: one untracked file per tool, outside the repo, for items that
@@ -385,27 +463,43 @@ install_git_config() {
 }
 
 # write_generated FILE COMMAND...: writes the output of COMMAND to FILE, but only
-# when the text changed. Prints one status line.
+# when the text changed. Prints one status line. It never writes through a link,
+# and it backs up a file that it did not generate. The new file comes from a
+# temporary file in the same folder (one rename), so it is never half written.
 write_generated() {
-  local file="$1" tmp old=""
+  local file="$1" dir tmp old=""
   shift
-  tmp="$(mktemp "${TMPDIR:-/tmp}/dotfiles-git.XXXXXX")"
-  "$@" >"$tmp"
-  if [ -f "$file" ] && cmp -s "$tmp" "$file"; then
+  dir="$(dirname "$file")"
+  if [ -d "$file" ] && [ ! -L "$file" ]; then
+    print_error "$(tilde_path "$file") is a folder: move it away, then run ./install.sh again."
+    return 1
+  fi
+  mkdir -p "$dir"
+  tmp="$(mktemp "$dir/.dotfiles-generated.XXXXXX")"
+  if ! "$@" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if [ ! -L "$file" ] && [ -f "$file" ] && cmp -s "$tmp" "$file"; then
     rm -f "$tmp"
     print_status "$(tilde_path "$file") unchanged"
     return 0
   fi
-  [ ! -f "$file" ] || old="$(head -n 1 "$file")"
-  mkdir -p "$(dirname "$file")"
-  cat "$tmp" >"$file"
-  rm -f "$tmp"
+  if [ -L "$file" ]; then
+    old=link
+    backup_file "$file"
+    rm -f "$file"
+  elif [ -f "$file" ]; then
+    old="$(head -n 1 "$file")"
+    [ "$old" = "$GENERATED_LINE" ] || backup_file "$file"
+  fi
+  mv -f "$tmp" "$file"
   if [ -z "$old" ]; then
     print_success "Wrote $(tilde_path "$file")"
   elif [ "$old" = "$GENERATED_LINE" ]; then
     print_success "Updated $(tilde_path "$file")"
   else
-    print_warning "Replaced $(tilde_path "$file"): install.sh did not generate the old file"
+    print_warning "Replaced $(tilde_path "$file"): install.sh did not generate the old file (see the backup)"
   fi
 }
 
@@ -536,14 +630,34 @@ install_fnm_node() {
   print_success "Node $(fnm exec --using=lts-latest -- node --version) set as fnm default"
 }
 
+# The installer is downloaded to a file first, so a failed download stops
+# install.sh. The proof of an install is oh-my-zsh.sh, not the folder:
+# install_zsh_plugins makes ~/.oh-my-zsh/custom also when Oh My Zsh is missing.
 install_oh_my_zsh() {
-  if [ ! -d "$HOME/.oh-my-zsh" ]; then
-    print_status "Installing Oh My Zsh..."
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
-    print_success "Oh My Zsh installed"
-  else
+  local omz="$HOME/.oh-my-zsh" tmp
+  if [ -f "$omz/oh-my-zsh.sh" ]; then
     print_status "Oh My Zsh already installed"
+    return 0
   fi
+  if [ -e "$omz" ]; then
+    print_error "$(tilde_path "$omz") exists, but has no oh-my-zsh.sh (an install that did not complete)."
+    print_error "Move the folder away (keep its custom/ folder if you need it), then run ./install.sh again."
+    return 1
+  fi
+  print_status "Installing Oh My Zsh..."
+  tmp="$(mktemp "${TMPDIR:-/tmp}/oh-my-zsh-install.XXXXXX")"
+  if ! curl -fsSL -o "$tmp" https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh; then
+    rm -f "$tmp"
+    print_error "The download of the Oh My Zsh installer failed. Run ./install.sh again."
+    return 1
+  fi
+  sh "$tmp" --unattended
+  rm -f "$tmp"
+  if [ ! -f "$omz/oh-my-zsh.sh" ]; then
+    print_error "The Oh My Zsh installer did not make $(tilde_path "$omz/oh-my-zsh.sh")."
+    return 1
+  fi
+  print_success "Oh My Zsh installed"
 }
 
 # One `brew bundle install` reads the text of brewfiles (lib/common.sh) from stdin:
@@ -559,11 +673,44 @@ brew_sync() {
 }
 
 # --cleanup reads the same text as brew_sync (from stdin), so it never uninstalls
-# a package of the selected groups or the local Brewfile. recon reports the same
-# drift without --force (check 12).
+# a package of the selected groups or the local Brewfile. It stops when a group
+# has no Brewfile. It shows the list first (recon check 12 shows the same) and
+# removes only after a yes on the terminal.
 brew_cleanup() {
-  print_status "Removing packages that are in no Brewfile..."
-  brewfiles | brew bundle cleanup --force --file=-
+  local problems line text out rc=0 list count
+  problems="$(machine_group_problems)"
+  if [ -n "$problems" ]; then
+    while IFS= read -r line; do print_error "$line"; done <<PROBLEMS
+$problems
+PROBLEMS
+    print_error "--cleanup stopped: it would remove the packages of a group that it cannot read."
+    return 1
+  fi
+  text="$(brewfiles)"
+  out="$(printf '%s\n' "$text" | brew bundle cleanup --file=- 2>&1)" || rc=$?
+  list="$(printf '%s\n' "$out" | brew_cleanup_list)"
+  if [ -z "$list" ]; then
+    if [ "$rc" -ne 0 ]; then
+      printf '%s\n' "$out"
+      print_error "brew bundle cleanup failed (exit $rc). Nothing was removed."
+      return 1
+    fi
+    print_status "No package to remove: each installed package is in a Brewfile."
+    printf '%s\n' "$text" | brew bundle cleanup --force --file=- >/dev/null
+    return 0
+  fi
+  count="$(printf '%s\n' "$list" | wc -l | tr -d ' ')"
+  print_status "These $count packages and taps are in no Brewfile of this Mac:"
+  printf '%s\n' "$list" | sed 's/^/  /'
+  if [ ! -t 0 ]; then
+    print_warning "--cleanup removes them only after a yes on a terminal. Nothing was removed."
+    return 0
+  fi
+  if ! ask_yes_no "Remove them?" n; then
+    print_status "Nothing was removed. To keep a package, add it to a Brewfile."
+    return 0
+  fi
+  printf '%s\n' "$text" | brew bundle cleanup --force --file=-
 }
 
 install_zsh_plugins() {
@@ -609,6 +756,7 @@ main() {
         echo "             machine.conf.bak.<epoch>."
         echo "  --cleanup  Uninstall Homebrew packages that are in no Brewfile of this Mac:"
         echo "             core, the groups in the machine file, ~/.config/homebrew/Brewfile.local."
+        echo "             It shows the list first and asks (it needs a terminal)."
         echo "At the end, install.sh runs ./recon, which reports the remaining differences."
         exit 0
         ;;
@@ -623,6 +771,7 @@ main() {
 
   preflight
   machine_setup "$setup"
+  machine_check
   require_brew
 
   install_local_files
@@ -650,8 +799,10 @@ main() {
 }
 
 # Run main only when this file is executed. When a shell sources it, it only
-# defines the functions, so one step can run alone, for example the git files:
+# defines the functions and variables, so one step can run alone, for example the
+# git files:
 #   /bin/bash -c 'source ./install.sh; install_git_config; install_git_identities'
+# Note: the source also turns on `set -euo pipefail` in that shell.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   main "$@"
 fi
