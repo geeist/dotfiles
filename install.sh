@@ -3,19 +3,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BREWFILE="$SCRIPT_DIR/homebrew/Brewfile"
-BREWFILE_LOCAL="$HOME/.config/homebrew/Brewfile.local"
-
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m'
-
-print_status() { echo -e "${BLUE}[INFO]${NC} $1"; }
-print_success() { echo -e "${GREEN}[SUCCESS]${NC} $1"; }
-print_warning() { echo -e "${YELLOW}[WARNING]${NC} $1"; }
-print_error() { echo -e "${RED}[ERROR]${NC} $1"; }
+# shellcheck source=lib/common.sh
+source "$SCRIPT_DIR/lib/common.sh"
 
 preflight() {
   if [[ "$OSTYPE" != darwin* ]]; then
@@ -174,12 +163,19 @@ install_git_signing() {
   print_warning "  https://github.com/settings/keys"
 }
 
+# The docker CLI plugins come from the dev group, which a Mac can leave out. Link
+# only the plugins that are installed.
 install_docker_plugins() {
   print_status "Installing docker CLI plugins..."
-  local prefix
+  local prefix plugin
   prefix="$(brew --prefix)"
-  link_file "$prefix/opt/docker-compose/bin/docker-compose" "$HOME/.docker/cli-plugins/docker-compose"
-  link_file "$prefix/opt/docker-buildx/bin/docker-buildx"   "$HOME/.docker/cli-plugins/docker-buildx"
+  for plugin in docker-compose docker-buildx; do
+    if [ -x "$prefix/opt/$plugin/bin/$plugin" ]; then
+      link_file "$prefix/opt/$plugin/bin/$plugin" "$HOME/.docker/cli-plugins/$plugin"
+    else
+      print_status "$plugin not installed; no docker CLI plugin link"
+    fi
+  done
 }
 
 COLIMA_MEMORY=16
@@ -234,29 +230,21 @@ install_oh_my_zsh() {
   fi
 }
 
+# One `brew bundle install` reads the text of brewfiles (lib/common.sh) from stdin:
+# core, the groups in the machine file, then the local Brewfile.
 brew_sync() {
-  brew bundle install --file "$BREWFILE"
-
-  if [ -f "$BREWFILE_LOCAL" ]; then
-    print_status "Installing local packages from $BREWFILE_LOCAL..."
-    brew bundle install --file "$BREWFILE_LOCAL"
-  fi
+  local from
+  from="core $(machine_groups | tr '\n' ' ')"
+  [ ! -f "$BREWFILE_LOCAL" ] || from="$from+ $(tilde_path "$BREWFILE_LOCAL")"
+  print_status "Installing Homebrew packages: ${from% }..."
+  brewfiles | brew bundle install --file=-
 
   brew_drift
 }
 
-# Prints the repo Brewfile and, if it exists, the local Brewfile.
-brewfiles() {
-  cat "$BREWFILE"
-  if [ -f "$BREWFILE_LOCAL" ]; then
-    echo
-    cat "$BREWFILE_LOCAL"
-  fi
-}
-
-# The drift report and --cleanup read both Brewfiles together (from stdin), so
-# packages from the local Brewfile never count as drift and --cleanup never
-# uninstalls them.
+# The drift report and --cleanup read the same text as brew_sync (from stdin), so
+# packages from the selected groups and the local Brewfile never count as drift
+# and --cleanup never uninstalls them.
 brew_drift() {
   if [ "$CLEANUP" -eq 1 ]; then
     print_status "Removing packages that are in no Brewfile..."
@@ -317,8 +305,8 @@ main() {
       --cleanup) CLEANUP=1 ;;
       -h|--help)
         echo "Usage: ./install.sh [--cleanup]"
-        echo "  --cleanup  Uninstall Homebrew packages that are in neither the repo Brewfile"
-        echo "             nor ~/.config/homebrew/Brewfile.local."
+        echo "  --cleanup  Uninstall Homebrew packages that are in no Brewfile of this Mac:"
+        echo "             core, the groups in the machine file, ~/.config/homebrew/Brewfile.local."
         exit 0
         ;;
       *)
