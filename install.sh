@@ -11,10 +11,20 @@ preflight() {
     print_error "This installer is macOS-only (detected: $OSTYPE)."
     exit 1
   fi
-  if ! command -v brew >/dev/null 2>&1; then
-    print_error "Homebrew not found. Install it from https://brew.sh first."
+  if ! git --version >/dev/null 2>&1; then
+    print_error "git not found. Install the Xcode Command Line Tools: xcode-select --install"
     exit 1
   fi
+}
+
+# Homebrew is necessary from here on. The machine questions run before, because
+# they need git only.
+require_brew() {
+  command -v brew >/dev/null 2>&1 && return 0
+  print_error "Homebrew not found. Install it with this command (from https://brew.sh):"
+  echo '  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"'
+  print_error "Do its \"Next steps\" to put brew on your PATH, then run ./install.sh again."
+  exit 1
 }
 
 backup_file() {
@@ -562,6 +572,7 @@ main() {
 
   preflight
   machine_setup "$setup"
+  require_brew
 
   install_local_files
   brew_sync
