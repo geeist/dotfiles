@@ -322,7 +322,7 @@ EOF
 }
 
 # --- 10. repo: tracked files with uncommitted changes ---------------------------
-# Tool installers (pipx, Atuin, ...) append lines to ~/.zshrc or write with
+# Some tool installers append lines to ~/.zshrc or write with
 # `git config --global`. These paths can be links into the repo.
 check_repo() {
   local changed file
