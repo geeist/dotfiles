@@ -84,6 +84,9 @@ if command -v fnm >/dev/null 2>&1; then
   eval "$(fnm env --use-on-cd --shell zsh)"
 fi
 
+# pipx (apps installed with pipx put their commands here)
+export PATH="$PATH:$HOME/.local/bin"
+
 # Ghostty terminal command line tools
 export PATH="/Applications/Ghostty.app/Contents/MacOS:$PATH"
 
@@ -187,6 +190,17 @@ if command -v fzf &>/dev/null; then
       echo $pid | xargs kill -${1:-9}
     fi
   }
+fi
+
+# ============================================================================
+# ATUIN - shell history search
+# ============================================================================
+
+# Loaded after fzf, so that Atuin's Ctrl-R binding wins. Both lines are guarded:
+# a machine without Atuin starts with no error.
+[[ -f "$HOME/.atuin/bin/env" ]] && source "$HOME/.atuin/bin/env"
+if command -v atuin &>/dev/null; then
+  eval "$(atuin init zsh)"
 fi
 
 # ============================================================================
