@@ -1,0 +1,4 @@
+# The local layer lives outside the repo. Never commit a local file or an
+# install.sh backup that ends up in this folder. Templates end in .example.
+*.local
+*.bak.*
