@@ -425,33 +425,37 @@ install_docker_plugins() {
   done
 }
 
-COLIMA_MEMORY=16
-COLIMA_CPU=8
+# Repo defaults. The machine file can set colima.cpu and colima.memory (GB).
+COLIMA_CPU_DEFAULT=8
+COLIMA_MEMORY_DEFAULT=16
 
 install_colima_resources() {
   command -v colima >/dev/null 2>&1 || return 0
   local cfg="$HOME/.colima/default/colima.yaml"
+  local cpu memory
+  cpu="$(machine_get colima.cpu "$COLIMA_CPU_DEFAULT")"
+  memory="$(machine_get colima.memory "$COLIMA_MEMORY_DEFAULT")"
 
   if [ ! -f "$cfg" ]; then
-    print_status "Starting colima with ${COLIMA_CPU} CPU / ${COLIMA_MEMORY}GB memory (first-time init)..."
-    colima start --cpu "$COLIMA_CPU" --memory "$COLIMA_MEMORY"
+    print_status "Starting colima with ${cpu} CPU / ${memory}GB memory (first-time init)..."
+    colima start --cpu "$cpu" --memory "$memory"
     return
   fi
 
   local cur_mem cur_cpu
   cur_mem="$(awk '/^memory:/ {print $2}' "$cfg")"
   cur_cpu="$(awk '/^cpu:/ {print $2}' "$cfg")"
-  if [ "$cur_mem" = "$COLIMA_MEMORY" ] && [ "$cur_cpu" = "$COLIMA_CPU" ]; then
-    print_status "Colima configured for ${COLIMA_CPU} CPU / ${COLIMA_MEMORY}GB memory"
+  if [ "$cur_mem" = "$memory" ] && [ "$cur_cpu" = "$cpu" ]; then
+    print_status "Colima configured for ${cpu} CPU / ${memory}GB memory"
     return
   fi
 
   if colima status >/dev/null 2>&1; then
-    print_warning "Colima running with ${cur_cpu} CPU / ${cur_mem}GB — restart to apply ${COLIMA_CPU} CPU / ${COLIMA_MEMORY}GB:"
-    print_warning "  colima stop && colima start --cpu $COLIMA_CPU --memory $COLIMA_MEMORY"
+    print_warning "Colima running with ${cur_cpu} CPU / ${cur_mem}GB — restart to apply ${cpu} CPU / ${memory}GB:"
+    print_warning "  colima stop && colima start --cpu $cpu --memory $memory"
   else
-    print_status "Updating colima resources: ${cur_cpu} CPU / ${cur_mem}GB → ${COLIMA_CPU} CPU / ${COLIMA_MEMORY}GB"
-    colima start --cpu "$COLIMA_CPU" --memory "$COLIMA_MEMORY"
+    print_status "Updating colima resources: ${cur_cpu} CPU / ${cur_mem}GB → ${cpu} CPU / ${memory}GB"
+    colima start --cpu "$cpu" --memory "$memory"
   fi
 }
 
