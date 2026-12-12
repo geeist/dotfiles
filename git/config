@@ -1,6 +1,7 @@
-# Generic git config tracked by the dotfiles repo.
-# Identity lives in ~/.config/git/identity (and identity.personal) — generated
-# by install.sh, NOT tracked. Edit those files with your real name/email.
+# Generic git config tracked by the dotfiles repo. It has no identity and no folder.
+# install.sh generates ~/.config/git/identity from ~/.config/dotfiles/machine.conf:
+# the default identity, SSH signing, and one includeIf rule for each folder of an
+# identity. Machine-specific settings go into ~/.gitconfig (the local layer).
 
 [include]
 	path = ~/.config/git/identity
@@ -55,10 +56,3 @@
 	amend = commit --amend --no-edit
 	pf = push --force-with-lease
 	lg = log --graph --abbrev-commit --pretty=format:'%C(yellow)%h%C(reset) %C(blue)%an%C(reset) %s %C(green)(%ar)%C(reset)%C(red)%d%C(reset)'
-
-# Personal-identity overrides. Put more identity scopes in ~/.gitconfig
-# (the local layer), not here. See local/gitconfig.example.
-[includeIf "gitdir:~/Developer/personal/"]
-	path = ~/.config/git/identity.personal
-[includeIf "gitdir:~/Developer/dotfiles/"]
-	path = ~/.config/git/identity.personal
