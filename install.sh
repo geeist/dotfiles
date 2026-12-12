@@ -602,9 +602,9 @@ main() {
       -h|--help)
         echo "Usage: ./install.sh [--setup] [--cleanup]"
         echo "  --setup    Ask the machine questions again (package groups, git identities,"
-        echo "             macOS settings)"
-        echo "             and write ~/.config/dotfiles/machine.conf. The current values are"
-        echo "             the defaults. The old file is kept as machine.conf.bak.<epoch>."
+        echo "             macOS settings) and write ~/.config/dotfiles/machine.conf."
+        echo "             The current values are the defaults. The old file is kept as"
+        echo "             machine.conf.bak.<epoch>."
         echo "  --cleanup  Uninstall Homebrew packages that are in no Brewfile of this Mac:"
         echo "             core, the groups in the machine file, ~/.config/homebrew/Brewfile.local."
         echo "At the end, install.sh runs ./recon, which reports the remaining differences."
