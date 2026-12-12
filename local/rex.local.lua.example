@@ -1,0 +1,10 @@
+-- ~/.config/rex/local.lua: machine-specific Rex lines. This file is not in the repo.
+--
+-- Where:   ~/.config/rex/local.lua. install.sh copies this template there when
+--          the file is missing.
+-- Loading: the last lines of rex/init.lua load this file with require("local").
+--          It runs after the repo lines. A missing file is no error.
+-- Load a change into a running Rex with `rex config reload`.
+--
+-- Examples:
+-- rex.bind("cmd+d", "pane.split", { direction = "right" })

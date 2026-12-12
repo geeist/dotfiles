@@ -311,10 +311,10 @@ EOF
 # the tool reads them natively. Existing files are never changed.
 install_local_files() {
   print_status "Creating missing local files..."
-  copy_if_missing "$SCRIPT_DIR/local/zshrc.local.example"          "$HOME/.zshrc.local"
-  copy_if_missing "$SCRIPT_DIR/local/gitconfig.example"            "$HOME/.gitconfig"
-  copy_if_missing "$SCRIPT_DIR/local/ghostty.config.local.example" "$HOME/.config/ghostty/config.local"
-  copy_if_missing "$SCRIPT_DIR/local/Brewfile.local.example"       "$BREWFILE_LOCAL"
+  copy_if_missing "$SCRIPT_DIR/local/zshrc.local.example"    "$HOME/.zshrc.local"
+  copy_if_missing "$SCRIPT_DIR/local/gitconfig.example"      "$HOME/.gitconfig"
+  copy_if_missing "$SCRIPT_DIR/local/rex.local.lua.example"  "$HOME/.config/rex/local.lua"
+  copy_if_missing "$SCRIPT_DIR/local/Brewfile.local.example" "$BREWFILE_LOCAL"
 }
 
 # recon compares the Mac with the repo and the machine file, and changes nothing.
@@ -342,9 +342,11 @@ install_aliases() {
   link_file "$SCRIPT_DIR/zsh/aliases.sh" "$HOME/.config/zsh/aliases.sh"
 }
 
-install_ghostty_config() {
-  print_status "Installing Ghostty configuration..."
-  link_file "$SCRIPT_DIR/ghostty/config" "$HOME/.config/ghostty/config"
+# Only init.lua: ~/.config/rex also holds files that Rex writes itself (for
+# example by `rex terminfo setup`). Rex keeps its theme and font in its settings.
+install_rex_config() {
+  print_status "Installing Rex configuration..."
+  link_file "$SCRIPT_DIR/rex/init.lua" "$HOME/.config/rex/init.lua"
 }
 
 # Zed has no include file, so the whole settings file is shared. Zed reads
@@ -635,7 +637,7 @@ main() {
   install_aliases
   install_git_config
   install_git_identities
-  install_ghostty_config
+  install_rex_config
   install_zed_config
   install_atuin_config
   install_starship_config

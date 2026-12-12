@@ -1,4 +1,4 @@
-# Shell tools, Ghostty and fonts. Every Mac gets this group.
+# Shell tools, Rex and fonts. Every Mac gets this group.
 
 # tooling
 brew "eza"                              # Modern ls replacement
@@ -16,7 +16,7 @@ brew "atuin"                            # Shell history search
 brew "gnupg"                            # GPG (gpg)
 
 # apps
-cask "ghostty"
+cask "rex-app"                          # Rex terminal and its rex CLI (not the rex formula)
 
 # fonts
 cask "font-jetbrains-mono"

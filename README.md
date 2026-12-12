@@ -1,6 +1,6 @@
 # dotfiles
 
-macOS dotfiles for zsh, [Ghostty](https://ghostty.org), git and [Homebrew](https://brew.sh), with settings for Zed, Atuin, Starship and macOS. `./install.sh` sets up a Mac. `./recon` shows where a Mac differs from the repo.
+macOS dotfiles for zsh, [Rex](https://www.superlogical.com/rex), git and [Homebrew](https://brew.sh), with settings for Zed, Atuin, Starship and macOS. `./install.sh` sets up a Mac. `./recon` shows where a Mac differs from the repo.
 
 The configs are links into the repo, so the repo is the source of truth: when you edit a tracked file, the change is live in the next shell. The facts of each Mac (git identities, package groups) are in a machine file outside the repo. So you can fork the repo, and nothing private goes into it.
 
@@ -45,7 +45,7 @@ The repo has no names, e-mail addresses or keys: these are in the machine file. 
 | Packages | `homebrew/<group>.Brewfile` | Remove what you do not use. A new file is a new group. |
 | Shell | `zsh/.zshrc` | Oh My Zsh plugins, the Go, Rust, Bun and fnm paths, the Colima `DOCKER_HOST`. |
 | Aliases | `zsh/aliases.sh` | `claudeorch` needs the author's `~/Developer/cockpit` and Herdr. Delete it. |
-| Terminal | `ghostty/config` | `theme = Desert`, the font and its size. |
+| Terminal | `rex/init.lua` | Rex key bindings. It has none yet. Rex keeps the theme and the font in its Settings window, not in the repo. |
 | Prompt | `starship/starship.toml` | It has only `command_timeout`. Add your Starship modules. |
 | Editor | `zed/settings.json` | Zed has no include file, so the whole file is shared. Keep private values out. |
 | History | `atuin/config.toml` | Only the keys that differ from the Atuin defaults. |
@@ -108,7 +108,7 @@ These never go into the repo:
 | --- | --- |
 | `zsh/.zshrc` | `~/.zshrc` |
 | `zsh/aliases.sh` | `~/.config/zsh/aliases.sh` |
-| `ghostty/config` | `~/.config/ghostty/config` |
+| `rex/init.lua` | `~/.config/rex/init.lua` |
 | `zed/settings.json` | `~/.config/zed/settings.json` |
 | `atuin/config.toml` | `~/.config/atuin/config.toml` |
 | `starship/starship.toml` | `~/.config/starship.toml` |
@@ -143,7 +143,7 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 
 | Group | Contents |
 | --- | --- |
-| `core` | Shell tools (eza, bat, fd, ripgrep, fzf, jq, yq, tree, wget, curl, Starship, Atuin, GnuPG), Ghostty, JetBrains Mono fonts |
+| `core` | Shell tools (eza, bat, fd, ripgrep, fzf, jq, yq, tree, wget, curl, Starship, Atuin, GnuPG), Rex, JetBrains Mono fonts |
 | `dev` | Go, Rust, Python, Node (fnm, Bun, pnpm), Task, Docker with Colima, gh, glab, pre-commit, golangci-lint, ShellCheck, poppler |
 | `cloud` | AWS CLI with the SSM plugin, Kubernetes, Flux, OpenTofu, Terraform, Terragrunt, Trivy, conftest, Aiven, buf, Atlas, Temporal, psql |
 | `ai` | Claude Code, Claude, Codex, Antigravity, CodeRabbit, Open Code Review, Herdr, ChatGPT |
@@ -161,7 +161,7 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 | --- | --- | --- |
 | zsh | `~/.zshrc.local`, then `~/.zshrc.work` | The end of `zsh/.zshrc` sources each one that exists. `~/.zshrc.work` has no template. |
 | git | `~/.gitconfig` | Git reads it after `~/.config/git/config`. |
-| Ghostty | `~/.config/ghostty/config.local` | The last line of `ghostty/config`: `config-file = ?~/.config/ghostty/config.local`. Reload a running Ghostty with cmd+shift+,. |
+| Rex | `~/.config/rex/local.lua` | The last lines of `rex/init.lua` load it with `require("local")`. Load a change into a running Rex with `rex config reload`. |
 | Homebrew | `~/.config/homebrew/Brewfile.local` | `install.sh` installs it with the package groups. It can add packages, not remove them. |
 
 - **Keep `~/.gitconfig`, also when it is empty.** When it exists, `git config --global` writes into it. Without it, git writes into the repo file `git/config`.
@@ -249,9 +249,9 @@ When all is correct, the only line is `recon: in sync (13 checks)`.
 ├── lib/common.sh           # shared helpers of install.sh and recon
 ├── homebrew/               # package groups: <group>.Brewfile
 ├── zsh/
-│   ├── .zshrc              # Oh My Zsh, PATH, Ghostty integration, fzf, Atuin, Starship
+│   ├── .zshrc              # Oh My Zsh, PATH, fzf, Atuin, Starship
 │   └── aliases.sh          # docker and kubernetes shortcuts; ls, la, ll, tree, lt
-├── ghostty/config          # Ghostty settings; loads ~/.config/ghostty/config.local
+├── rex/init.lua            # Rex key bindings; loads ~/.config/rex/local.lua
 ├── zed/settings.json       # Zed settings (the whole file)
 ├── atuin/config.toml       # Atuin: only the keys that differ from the defaults
 ├── starship/starship.toml  # Starship: the default prompt with a longer command_timeout

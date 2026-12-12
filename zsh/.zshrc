@@ -29,43 +29,6 @@ fpath+=("${ZSH_CUSTOM:-$ZSH/custom}/plugins/zsh-completions/src")
 source $ZSH/oh-my-zsh.sh
 
 # ============================================================================
-# GHOSTTY INTEGRATION
-# ============================================================================
-
-# Set TERM for optimal Ghostty experience
-export TERM="xterm-256color"
-export COLORTERM="truecolor"
-
-# Enhanced Ghostty shell integration
-# Ghostty automatically injects shell integration, but we add manual fallback
-if [ -n "${GHOSTTY_RESOURCES_DIR}" ]; then
-  # Verify automatic integration is working
-  if ! type ghostty_prompt_mark &>/dev/null; then
-    # Fallback to manual integration if auto-injection failed
-    builtin source "${GHOSTTY_RESOURCES_DIR}/shell-integration/zsh/ghostty-integration" 2>/dev/null || true
-  fi
-
-  # Enhanced terminal title for better VS Code integration
-  autoload -Uz add-zsh-hook
-
-  function ghostty_set_title() {
-    # Set both tab title and window title
-    print -Pn "\e]0;%n@%m: %~\a"
-    print -Pn "\e]1;%~\a"
-  }
-
-  add-zsh-hook precmd ghostty_set_title
-
-  # Mark command boundaries for better semantic selection
-  function ghostty_preexec() {
-    # Mark the start of command execution
-    print -Pn "\e]133;C\a"
-  }
-
-  add-zsh-hook preexec ghostty_preexec
-fi
-
-# ============================================================================
 # DEVELOPMENT ENVIRONMENT SETUP
 # ============================================================================
 # Go development
@@ -90,9 +53,6 @@ fi
 
 # User commands: some apps and tools put their commands here (for example Herdr's hc)
 export PATH="$PATH:$HOME/.local/bin"
-
-# Ghostty terminal command line tools
-export PATH="/Applications/Ghostty.app/Contents/MacOS:$PATH"
 
 # Colima docker socket (for tools that ignore docker contexts, e.g. testcontainers)
 export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
@@ -139,7 +99,7 @@ kubeshell() {
 export TERM='xterm-256color'
 export COLORTERM='truecolor'
 
-# Optimize for Ghostty's capabilities
+# Pager: bat, also for man pages
 export MANPAGER="bat --language man --style plain"
 export PAGER="bat --style plain"
 
@@ -161,7 +121,7 @@ setopt EXTENDED_HISTORY
 setopt HIST_EXPIRE_DUPS_FIRST
 
 # ============================================================================
-# FZF INTEGRATION - Enhanced for Ghostty
+# FZF INTEGRATION
 # ============================================================================
 
 # Enhanced FZF setup if available

@@ -80,7 +80,7 @@ link_pairs() {
   printf '%s|%s\n' \
     "$SCRIPT_DIR/zsh/.zshrc" "$HOME/.zshrc" \
     "$SCRIPT_DIR/zsh/aliases.sh" "$HOME/.config/zsh/aliases.sh" \
-    "$SCRIPT_DIR/ghostty/config" "$HOME/.config/ghostty/config" \
+    "$SCRIPT_DIR/rex/init.lua" "$HOME/.config/rex/init.lua" \
     "$SCRIPT_DIR/zed/settings.json" "$HOME/.config/zed/settings.json" \
     "$SCRIPT_DIR/atuin/config.toml" "$HOME/.config/atuin/config.toml" \
     "$SCRIPT_DIR/starship/starship.toml" "$HOME/.config/starship.toml" \
@@ -98,7 +98,7 @@ link_pairs() {
 
 # All link targets, also the docker plugins that are not installed (for backups).
 link_targets() {
-  printf '%s\n' "$HOME/.zshrc" "$HOME/.config/zsh/aliases.sh" "$HOME/.config/ghostty/config" \
+  printf '%s\n' "$HOME/.zshrc" "$HOME/.config/zsh/aliases.sh" "$HOME/.config/rex/init.lua" \
     "$HOME/.config/zed/settings.json" "$HOME/.config/atuin/config.toml" "$HOME/.config/starship.toml" \
     "$HOME/.config/git/config" "$HOME/.config/git/ignore" \
     "$HOME/.docker/cli-plugins/docker-compose" "$HOME/.docker/cli-plugins/docker-buildx"
@@ -160,7 +160,7 @@ EOF
 # Keep this list in step with install_local_files in install.sh.
 check_local() {
   local file
-  for file in "$HOME/.zshrc.local" "$HOME/.gitconfig" "$HOME/.config/ghostty/config.local" "$BREWFILE_LOCAL"; do
+  for file in "$HOME/.zshrc.local" "$HOME/.gitconfig" "$HOME/.config/rex/local.lua" "$BREWFILE_LOCAL"; do
     [ ! -e "$file" ] || continue
     if [ "$file" = "$HOME/.gitconfig" ]; then
       diff_line local "~/.gitconfig is missing: git config --global writes into git/config" "./install.sh"

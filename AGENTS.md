@@ -1,6 +1,6 @@
 # AGENTS.md
 
-macOS dotfiles (zsh, Ghostty, git, Homebrew, Zed, Atuin, Starship, macOS settings) that other people can fork. `install.sh` sets up a Mac from the repo and a local machine file; `recon` reports where the Mac differs. `README.md` is the guide for people and holds the reference tables (machine file keys, package groups, local files, recon checks). This file holds what you need to change the repo safely.
+macOS dotfiles (zsh, Rex, git, Homebrew, Zed, Atuin, Starship, macOS settings) that other people can fork. `install.sh` sets up a Mac from the repo and a local machine file; `recon` reports where the Mac differs. `README.md` is the guide for people and holds the reference tables (machine file keys, package groups, local files, recon checks). This file holds what you need to change the repo safely.
 
 ## Commands
 
@@ -19,7 +19,7 @@ There is no build, no test suite and no CI. After a change, `./recon` shows its 
 1. `preflight` (macOS, git) → `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `require_brew` (no `brew`: print the Homebrew install command and stop).
 2. `install_local_files` → `brew_sync` (then `brew_cleanup` with `--cleanup`).
 3. `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins`.
-4. `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_identities` → `install_ghostty_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config`.
+4. `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_identities` → `install_rex_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config`.
 5. `install_macos_defaults` (only with `macos.defaults = true`) → `run_recon`.
 
 Why this order:
@@ -39,7 +39,7 @@ Why this order:
 - `macos/defaults.sh`: the one list of macOS settings (`macos_settings`), `macos_setting_matches`, and `macos_apply` (only when executed). recon sources it.
 - `homebrew/<group>.Brewfile`: one package group per file. `core` is on every Mac; the machine file selects the others.
 - `local/*.example`: templates for the local layer, and `local/machine.conf.example` with all machine file keys.
-- `zsh/`, `ghostty/`, `git/`, `zed/`, `atuin/`, `starship/`: configs that `install.sh` links into `$HOME`. The repo is the source of truth: an edit is live in the next shell.
+- `zsh/`, `rex/`, `git/`, `zed/`, `atuin/`, `starship/`: configs that `install.sh` links into `$HOME`. The repo is the source of truth: an edit is live in the next shell.
 
 ## Files outside the repo
 
@@ -51,7 +51,7 @@ Machine-specific, private and generated files stay outside the repo:
   - `~/.config/git/identity.<label>`, one for each other identity: its `[user]` keys that are set, plus `core.sshCommand` when it has an `sshKey`.
   - `~/.config/git/allowed_signers`, only with `git.sign = true`: one `<email> <type> <key>` line for each identity.
 - **SSH keys:** `install_git_identities` runs `ssh-keygen -t ed25519` for a signing key or `sshKey` when both files of the pair are missing. It never changes a key that exists.
-- **Local layer:** `~/.zshrc.local`, `~/.zshrc.work` (no template), `~/.gitconfig`, `~/.config/ghostty/config.local`, `~/.config/homebrew/Brewfile.local`. Each loads after the repo config, so its values win. `install_local_files` copies a missing file from `local/*.example` and never changes a file that exists.
+- **Local layer:** `~/.zshrc.local`, `~/.zshrc.work` (no template), `~/.gitconfig`, `~/.config/rex/local.lua`, `~/.config/homebrew/Brewfile.local`. Each loads after the repo config, so its values win. `install_local_files` copies a missing file from `local/*.example` and never changes a file that exists.
 
 ## Lists to keep in step
 
@@ -96,12 +96,13 @@ Machine-specific, private and generated files stay outside the repo:
 - **Loops read lists from fd 3** when the body reads stdin: the questions in `machine_setup`, and `ssh-keygen` (passphrase) in `install_git_identities`.
 - **`ls`, `la`, `ll`, `tree` and `lt` are functions** in `zsh/aliases.sh`. eza 0.23 reads file names from stdin when stdin is not a terminal, so in an agent's shell it waits forever. The functions run eza only when `[[ -t 0 ]]`, else `command ls` or `command tree`. An alias cannot make this check.
 - **Plugin order in `zsh/.zshrc`:** `zsh-syntax-highlighting` comes after `zsh-autosuggestions` and after each new plugin that adds ZLE widgets. `zsh-completions` is not in `plugins`: its `src` folder goes into `fpath` before `source $ZSH/oh-my-zsh.sh`. As a plugin, it adds the folder after `compinit`, and its completions do not load.
-- **Two `TERM`/`COLORTERM` exports** are in `zsh/.zshrc` (Ghostty block and environment block). They are the same and do no harm. Check both blocks before you change one.
-- **PATH order:** `zsh/.zshrc` loads `brew shellenv` first, so the entries added later (fnm's Node, rustup, Bun) come before `/opt/homebrew/bin`. It adds the Ghostty CLI from `/Applications/Ghostty.app/Contents/MacOS` (the cask location).
+- **`zsh/.zshrc` sets `TERM=xterm-256color`** in its environment block. This replaces the `TERM` that the terminal gives, also Rex's `xterm-rex` after `rex terminfo setup`.
+- **PATH order:** `zsh/.zshrc` loads `brew shellenv` first, so the entries added later (fnm's Node, rustup, Bun) come before `/opt/homebrew/bin`. The `rex-app` cask links the `rex` command into `/opt/homebrew/bin`, so no PATH line is necessary. (The `rex` formula is a different tool.)
 
 ### Other configs
 
-- **Ghostty's `config-file` line uses `~`, not a relative path.** A relative path resolves next to the file that contains the line, and `~/.config/ghostty/config` is a link.
+- **Rex's `require` looks beside `~/.config/rex/init.lua`,** the link, not the repo file. So `require("local")` finds `~/.config/rex/local.lua`. `init.lua` ignores only the "module local not found" error, so an error in `local.lua` is still reported. The local block stays last: an error in `local.lua` stops the lines after it.
+- **Rex keeps its theme, font and window settings in its Settings window** (defaults domain `com.superlogical.rex`), not in `init.lua`. Only `init.lua` is linked: `~/.config/rex` also holds files that Rex writes itself.
 - **Zed has no include file,** so all of `zed/settings.json` is shared. Keep private and machine-specific values (paths with a user name, accounts, keys, internal URLs) out of it.
 - **Atuin and Starship files have only the keys that differ from the defaults.** The Atuin history, key and session files (`~/.local/share/atuin`) never go into the repo.
 - **`macos/defaults.sh` lists only keys that were set** on the Mac where the list was made, at their values. A key that is not set uses the macOS default, and a write would change the Mac. The format has no `-currentHost` keys. `defaults read` prints a bool as 1 or 0, and floats compare as numbers (`macos_setting_matches`).
