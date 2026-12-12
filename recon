@@ -78,6 +78,7 @@ link_pairs() {
     "$SCRIPT_DIR/zsh/.zshrc" "$HOME/.zshrc" \
     "$SCRIPT_DIR/zsh/aliases.sh" "$HOME/.config/zsh/aliases.sh" \
     "$SCRIPT_DIR/ghostty/config" "$HOME/.config/ghostty/config" \
+    "$SCRIPT_DIR/zed/settings.json" "$HOME/.config/zed/settings.json" \
     "$SCRIPT_DIR/git/config" "$HOME/.config/git/config" \
     "$SCRIPT_DIR/git/ignore" "$HOME/.config/git/ignore"
   # The docker CLI plugins come from the dev group: a link only when installed.
@@ -93,7 +94,7 @@ link_pairs() {
 # All link targets, also the docker plugins that are not installed (for backups).
 link_targets() {
   printf '%s\n' "$HOME/.zshrc" "$HOME/.config/zsh/aliases.sh" "$HOME/.config/ghostty/config" \
-    "$HOME/.config/git/config" "$HOME/.config/git/ignore" \
+    "$HOME/.config/zed/settings.json" "$HOME/.config/git/config" "$HOME/.config/git/ignore" \
     "$HOME/.docker/cli-plugins/docker-compose" "$HOME/.docker/cli-plugins/docker-buildx"
 }
 

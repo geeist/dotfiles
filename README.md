@@ -66,6 +66,7 @@ When all is correct: `recon: in sync (12 checks)`.
 | zsh main config | `zsh/.zshrc` | `~/.zshrc` |
 | zsh aliases | `zsh/aliases.sh` | `~/.config/zsh/aliases.sh` |
 | Ghostty config | `ghostty/config` | `~/.config/ghostty/config` |
+| Zed settings | `zed/settings.json` | `~/.config/zed/settings.json` |
 | git config (generic) | `git/config` | `~/.config/git/config` |
 | git global ignore | `git/ignore` | `~/.config/git/ignore` |
 | Homebrew packages | `homebrew/core.Brewfile` + the groups in the machine file | (installed via `brew bundle`) |
@@ -96,6 +97,7 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 - A new group is a new file `homebrew/<group>.Brewfile`. A tap goes into the group that needs it.
 - Homebrew loads a formula from a third-party tap only when it is trusted. Put the trust on the `tap` line: `tap "oven-sh/bun", trusted: { formula: "bun" }`. `--cleanup` removes all trust that is not in the Brewfiles.
 - `install.sh` links the docker CLI plugins only when they are installed (`dev` group).
+- `install.sh` links the Zed settings also when Zed (`apps` group) is not installed. The link does no harm.
 
 ## Machine file
 
@@ -199,6 +201,7 @@ Put exports, PATH additions, one-off aliases and machine-only packages there ins
 │   ├── .zshrc           # Oh My Zsh, Ghostty integration, fzf helpers, starship init
 │   └── aliases.sh       # docker / kubernetes shortcuts; ls, la, ll, tree, lt (eza on a terminal)
 ├── ghostty/config       # Ghostty terminal settings; loads ~/.config/ghostty/config.local
+├── zed/settings.json    # Zed settings (the whole file: Zed has no include file)
 ├── git/
 │   ├── config           # generic git config; includes ~/.config/git/identity
 │   └── ignore           # global gitignore (macOS junk, editor noise)

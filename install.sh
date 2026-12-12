@@ -339,6 +339,13 @@ install_ghostty_config() {
   link_file "$SCRIPT_DIR/ghostty/config" "$HOME/.config/ghostty/config"
 }
 
+# Zed has no include file, so the whole settings file is shared. Zed reads
+# ~/.config/zed/settings.json; its prompts/ folder is a database and stays out.
+install_zed_config() {
+  print_status "Installing Zed configuration..."
+  link_file "$SCRIPT_DIR/zed/settings.json" "$HOME/.config/zed/settings.json"
+}
+
 install_git_config() {
   print_status "Installing git configuration..."
   link_file "$SCRIPT_DIR/git/config" "$HOME/.config/git/config"
@@ -598,6 +605,7 @@ main() {
   install_git_config
   install_git_identities
   install_ghostty_config
+  install_zed_config
 
   print_success "All dotfiles installed successfully!"
   print_warning "Restart your terminal to apply changes."
