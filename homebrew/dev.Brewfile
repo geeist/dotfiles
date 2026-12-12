@@ -20,4 +20,3 @@ brew "glab"                             # GitLab CLI
 brew "pre-commit"                       # pre commit
 brew "golangci-lint"                    # Go linters runner
 brew "shellcheck"                       # Shell script linter
-brew "poppler"                          # PDF tools (pdftotext)

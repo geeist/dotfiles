@@ -144,10 +144,10 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 | Group | Contents |
 | --- | --- |
 | `core` | Shell tools (eza, bat, fd, ripgrep, fzf, jq, yq, tree, wget, curl, Starship, Atuin, GnuPG), Rex, JetBrains Mono fonts |
-| `dev` | Go, Rust, Python, Node (fnm, Bun, pnpm), Task, Docker with Colima, gh, glab, pre-commit, golangci-lint, ShellCheck, poppler |
-| `cloud` | AWS CLI with the SSM plugin, Kubernetes, Flux, OpenTofu, Terraform, Terragrunt, Trivy, conftest, Aiven, buf, Atlas, Temporal, psql |
-| `ai` | Claude Code, Claude, Codex, Antigravity, CodeRabbit, Open Code Review, Herdr, ChatGPT |
-| `apps` | Brave, Amethyst, Zed, JetBrains Toolbox, superwhisper |
+| `dev` | Go, Rust, Python, Node (fnm, Bun, pnpm), Task, Docker with Colima, gh, glab, pre-commit, golangci-lint, ShellCheck |
+| `cloud` | AWS CLI with the SSM plugin, Kubernetes, Flux, OpenTofu, Terraform, Terragrunt |
+| `ai` | Claude Code, Codex, Antigravity, Open Code Review |
+| `apps` | Brave, Amethyst, Zed, superwhisper |
 
 - `install.sh`, `./recon` and `--cleanup` read one text: `core`, the selected groups, then `~/.config/homebrew/Brewfile.local`. So a package of a selected group or of the local file never counts as extra, and `--cleanup` never removes it.
 - A tap goes into the group that needs it.

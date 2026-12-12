@@ -79,7 +79,7 @@ Machine-specific, private and generated files stay outside the repo:
 
 - **One text for install, recon and `--cleanup`.** `brewfiles` prints `core`, the groups of the machine file, then `Brewfile.local`; `brew bundle ... --file=-` reads it from stdin. Point `brew bundle cleanup` only at this full text: with one group file alone, `--force` uninstalls the packages of the other groups.
 - **Tap trust:** Homebrew loads a formula of a third-party tap only when it is trusted. Put the trust on the `tap` line, for the formula only: `tap "oven-sh/bun", trusted: { formula: "bun" }`. `--cleanup` sets the trust store to the `trusted:` entries of the text and removes all other trust.
-- **Keg-only formulae need `link: true`** when their commands must be on PATH (`postgresql@18` for `psql`). Without it, `brew bundle install` unlinks them.
+- **Keg-only formulae need `link: true`** when their commands must be on PATH (for example `postgresql@18`, for `psql`). Without it, `brew bundle install` unlinks them.
 - **The `dev` group can be off.** `install_docker_plugins` links only the installed docker CLI plugins. `install_colima_resources` and `install_fnm_node` skip when their tool is missing.
 
 ### recon
