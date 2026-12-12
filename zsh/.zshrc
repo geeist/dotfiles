@@ -196,9 +196,8 @@ fi
 # ATUIN - shell history search
 # ============================================================================
 
-# Loaded after fzf, so that Atuin's Ctrl-R binding wins. Both lines are guarded:
-# a machine without Atuin starts with no error.
-[[ -f "$HOME/.atuin/bin/env" ]] && source "$HOME/.atuin/bin/env"
+# Loaded after fzf, so that Atuin's Ctrl-R binding wins. Homebrew installs Atuin
+# (core group). The guard lets a machine without Atuin start with no error.
 if command -v atuin &>/dev/null; then
   eval "$(atuin init zsh)"
 fi
