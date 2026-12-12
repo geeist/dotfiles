@@ -196,18 +196,41 @@ install_oh_my_zsh() {
   fi
 }
 
-brew_sync() {
-  local file="$SCRIPT_DIR/homebrew/Brewfile"
-  brew bundle install --file "$file"
+BREWFILE="$SCRIPT_DIR/homebrew/Brewfile"
+BREWFILE_LOCAL="$HOME/.config/homebrew/Brewfile.local"
 
+brew_sync() {
+  brew bundle install --file "$BREWFILE"
+
+  if [ -f "$BREWFILE_LOCAL" ]; then
+    print_status "Installing local packages from $BREWFILE_LOCAL..."
+    brew bundle install --file "$BREWFILE_LOCAL"
+  fi
+
+  brew_drift
+}
+
+# Prints the repo Brewfile and, if it exists, the local Brewfile.
+brewfiles() {
+  cat "$BREWFILE"
+  if [ -f "$BREWFILE_LOCAL" ]; then
+    echo
+    cat "$BREWFILE_LOCAL"
+  fi
+}
+
+# The drift report and --cleanup read both Brewfiles together (from stdin), so
+# packages from the local Brewfile never count as drift and --cleanup never
+# uninstalls them.
+brew_drift() {
   if [ "$CLEANUP" -eq 1 ]; then
-    print_status "Removing packages no longer in Brewfile..."
-    brew bundle cleanup --force --file "$file"
+    print_status "Removing packages that are in no Brewfile..."
+    brewfiles | brew bundle cleanup --force --file=-
     return
   fi
 
   local out drift
-  out="$(brew bundle cleanup --file "$file" 2>&1)" || true
+  out="$(brewfiles | brew bundle cleanup --file=- 2>&1)" || true
   # Keep only the "Would uninstall ..." sections; drop brew cache cleanup noise.
   drift="$(echo "$out" | awk '
     /^Would uninstall (formulae|casks|taps):/ { capture=1; print; next }
@@ -259,7 +282,8 @@ main() {
       --cleanup) CLEANUP=1 ;;
       -h|--help)
         echo "Usage: ./install.sh [--cleanup]"
-        echo "  --cleanup  Uninstall Homebrew packages no longer in the Brewfile."
+        echo "  --cleanup  Uninstall Homebrew packages that are in neither the repo Brewfile"
+        echo "             nor ~/.config/homebrew/Brewfile.local."
         exit 0
         ;;
       *)
