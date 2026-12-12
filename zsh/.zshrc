@@ -84,7 +84,7 @@ if command -v fnm >/dev/null 2>&1; then
   eval "$(fnm env --use-on-cd --shell zsh)"
 fi
 
-# pipx (apps installed with pipx put their commands here)
+# User commands: some apps and tools put their commands here (for example Herdr's hc)
 export PATH="$PATH:$HOME/.local/bin"
 
 # Ghostty terminal command line tools
