@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository purpose
 
-Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no build, test, or CI — the only "command" is the installer.
+Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no build, test, or CI — the commands are the installer and the read-only `recon`.
 
 ## Common commands
 
-- Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. On the first run it asks for the package groups and git identities and writes `~/.config/dotfiles/machine.conf`. Reports Brewfile drift (packages installed but in no Brewfile of this Mac: `core`, the selected groups, `~/.config/homebrew/Brewfile.local`) without removing anything.
+- Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. On the first run it asks for the package groups and git identities and writes `~/.config/dotfiles/machine.conf`. At the end it runs `./recon`. It returns 0 also when `recon` finds differences.
+- Compare this Mac with the repo and the machine file: `./recon` (read-only; about 7 s) or `./recon --quick` (skips the two `brew bundle` checks; milliseconds). One line per difference with a fix hint, then a summary line. Exit 0 in sync, 1 differences, 2 usage error, 3 `recon` itself failed.
 - Ask the machine questions again: `./install.sh --setup` — the current values are the defaults; the old file is kept as `machine.conf.bak.<epoch>`. Needs a terminal.
 - Apply Brewfile removals: `./install.sh --cleanup` — runs `brew bundle cleanup --force`, uninstalling any brew/cask that is in no Brewfile of this Mac.
 - Run only the git step (no Homebrew, nothing else changes), from the repo folder: `/bin/bash -c 'source ./install.sh; install_git_config; install_git_identities'`. Use `;`, not `&&`: in an `&&` list, `set -e` does not stop at an error.
@@ -17,7 +18,7 @@ Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no bui
 
 ## Architecture
 
-`install.sh` is the orchestrator. It sources `lib/common.sh`: the `print_*` helpers, the machine file reads (`machine_get`, `machine_groups`, `machine_identities`, ...), `brewfiles` and the git renders (`render_git_identity`, `render_git_identity_label`, `render_allowed_signers`, `git_identity_problems`). The lib has no side effects, so other scripts can source it too. `install.sh` runs `main` only when it is executed: a shell that sources it gets only the functions, so one step can run alone (see Common commands). After a `preflight` (macOS + `git` checks) `install.sh` runs: `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `require_brew` (prints the Homebrew install command and stops when `brew` is missing) → `install_local_files` → `brew_sync` (one `brew bundle install --file=-` on the `brewfiles` text, then the drift report) → `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins` → `install_zsh_config` → `install_aliases` → `install_git_config` (links only) → `install_git_identities` → `install_ghostty_config` → `warn_repo_changes`. The local-layer stubs come first, so `~/.gitconfig` exists before any tool runs `git config --global`. Plugins (and the fnm-managed Node LTS) land before `.zshrc` so a shell opened mid-install never references missing plugins or runtimes.
+`install.sh` is the orchestrator. It sources `lib/common.sh`: the `print_*` helpers, the machine file reads (`machine_get`, `machine_groups`, `machine_identities`, ...), `brewfiles` and the git renders (`render_git_identity`, `render_git_identity_label`, `render_allowed_signers`, `git_identity_problems`). The lib has no side effects, so other scripts can source it too. `install.sh` runs `main` only when it is executed: a shell that sources it gets only the functions, so one step can run alone (see Common commands). After a `preflight` (macOS + `git` checks) `install.sh` runs: `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `require_brew` (prints the Homebrew install command and stops when `brew` is missing) → `install_local_files` → `brew_sync` (one `brew bundle install --file=-` on the `brewfiles` text; with `--cleanup` then `brew_cleanup`) → `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins` → `install_zsh_config` → `install_aliases` → `install_git_config` (links only) → `install_git_identities` → `install_ghostty_config` → `run_recon`. The local-layer stubs come first, so `~/.gitconfig` exists before any tool runs `git config --global`. Plugins (and the fnm-managed Node LTS) land before `.zshrc` so a shell opened mid-install never references missing plugins or runtimes.
 
 Configs are **symlinked**, not copied — the repo is the source of truth. Editing `zsh/.zshrc` (or any other tracked config) takes effect in new shells immediately, no re-install needed:
 
@@ -43,6 +44,29 @@ The first-run flow is therefore: `./install.sh` → answer the questions (name, 
 
 The `link_file` helper handles the symlink lifecycle: if the target already points at the right source it's a silent no-op; if a real file (or wrong-target symlink) is in the way, `backup_file` snapshots it as `<path>.bak.<epoch>` (using `cp -RP` to preserve symlinks) before replacing. Add new installs by calling `link_file "$SCRIPT_DIR/<src>" "<dst>"` from a new `install_*` function — don't reintroduce `cp -f`.
 
+### recon
+
+`recon` is a read-only executable in the repo root (`/bin/bash` 3.2, `set -euo pipefail`). It sources `lib/common.sh` and makes 12 checks. Each difference is one line: area, the difference, `fix:` and a hint. The last line is the summary, `recon: in sync (12 checks)` or `recon: 3 differences (12 checks, 1 skipped)`.
+
+| # | Area | Check | Fix hint |
+| --- | --- | --- | --- |
+| 1 | `machine` | The machine file exists and git can read it; `git_identity_problems`; each group has a Brewfile | `./install.sh --setup`, or edit the file |
+| 2 | `link` | Each link of `link_pairs` points to its source (docker plugins only when installed) | `./install.sh` |
+| 3 | `local` | The four local-layer files of `install_local_files` exist | `./install.sh` |
+| 4 | `git` | `identity`, each `identity.<label>` and `allowed_signers` (only when `git.sign` is true) are byte-equal to the `render_*` text | `./install.sh` |
+| 5 | `git` | A generated `identity.<label>` (line 1 is `GENERATED_LINE`) whose label is not in the machine file, or is the default | delete the file |
+| 6 | `git` | `user.*` or `includeIf` in `~/.gitconfig` or `git/config` (key names only) | move it to the machine file |
+| 7 | `key` | Each signing key (`.pub`) and each `sshKey` (private key) exists | `./install.sh`, or the path / `ssh-keygen -y` when one file of the pair exists |
+| 8 | `zsh` | `~/.oh-my-zsh` and the three plugins exist | `./install.sh` |
+| 9 | `backup` | `<link target>.bak.<epoch>` files | examine, then delete |
+| 10 | `repo` | Tracked files with uncommitted changes (`git status --porcelain`) | move tool lines to the local layer, then `git restore` |
+| 11 | `brew` | `brew bundle check --no-upgrade --verbose` on the `brewfiles` text: `missing: cask zed` | `./install.sh` |
+| 12 | `brew` | `brew bundle cleanup` without `--force` on the same text: `extra: cask warp` | add it to a Brewfile, or `./install.sh --cleanup` |
+
+- **Skips:** without a readable machine file, checks 4, 5, 7, 11 and 12 do not run. With a problem of the git keys (check 1), check 4 does not run. Without `brew` on PATH, one `brew` line replaces checks 11 and 12. `--quick` skips 11 and 12 (`10 checks`).
+- **Exit 3:** an `EXIT` trap turns any stop by `set -e` into exit 3, so that an error never looks like "1: differences". `install.sh` (`run_recon`) returns 0 for exit 1 and only warns for any other code.
+- **`diff_line` counts in the current shell.** Loops that call it read here-docs (`done <<EOF`), never a pipe: a pipe runs the loop in a subshell and loses the count.
+
 ### Non-obvious wiring
 
 - **`.zshrc` expects the Ghostty CLI on PATH at `/Applications/Ghostty.app/Contents/MacOS`** and adds it explicitly. The `core` group installs Ghostty via `cask`, so this path assumes the cask install location.
@@ -50,15 +74,18 @@ The `link_file` helper handles the symlink lifecycle: if the target already poin
 - **Two TERM/COLORTERM exports exist** in `.zshrc` (Ghostty integration block and the env-vars block). They are redundant but harmless — don't "fix" by removing one without checking both blocks.
 - **Local overrides:** machine-specific, private or experimental items belong in the local layer, never in the repo. Each tool has one untracked file that loads after the repo config, so it wins: `.zshrc` sources `~/.zshrc.local` and `~/.zshrc.work` at the end if present; git reads `~/.gitconfig` natively after `~/.config/git/config`; `ghostty/config` ends with `config-file = ?~/.config/ghostty/config.local`; `install.sh` installs from `~/.config/homebrew/Brewfile.local`. `.gitignore` ignores `*.local` and `*.bak.*` as a guard.
 - **`~/.gitconfig` must exist.** When it exists, `git config --global` writes into it; without it, git writes into `~/.config/git/config`, which is the tracked `git/config`.
-- **The git renders print and never write.** `render_*` in `lib/common.sh` print the text to stdout, so `recon` can compare the same text with the files. `install_git_identities` writes a file only when the text changed, and only for the labels in the machine file: the file of a removed identity stays (delete it by hand). A file without the "Generated" line 1 (a hand-made one from the old setup) is replaced with a warning.
+- **The git renders print and never write.** `render_*` in `lib/common.sh` print the text to stdout, so `recon` can compare the same text with the files. `install_git_identities` writes a file only when the text changed, and only for the labels in the machine file: the file of a removed identity stays (`recon` check 5 reports it; delete it by hand). A file without the "Generated" line 1 (a hand-made one from the old setup) is replaced with a warning.
 - **The `includeIf` rules come after `[user]` in the generated `identity`,** so the folder identities win. Git reads `~/.gitconfig` last, so a `[user]` key there would win everywhere: keep identities out of it.
 - **`allowed_signers` order is the machine file order (default first).** When identities share a signing key, `git log --show-signature` names the first matching line, so a personal commit signed with the shared default key shows the work e-mail. The signature is still good. Only a separate `signingKey` per identity changes that; joining the e-mails on one line does not.
 - **Ghostty's `config-file` uses `~`, not a relative path.** A relative path resolves next to the file that contains the line (the `~/.config/ghostty/config` symlink, in Ghostty 1.4); the `~` form does not depend on how Ghostty resolves the symlink.
-- **Install, drift and `--cleanup` read the same `brewfiles` text via stdin** (`core`, the groups in the machine file, then `Brewfile.local`; `brewfiles | brew bundle ... --file=-`). Never point `brew bundle cleanup` at one group file alone: the packages of the other groups and the local packages would count as drift, and `--force` would uninstall them.
+- **Install, `recon` and `--cleanup` read the same `brewfiles` text via stdin** (`core`, the groups in the machine file, then `Brewfile.local`; `brewfiles | brew bundle ... --file=-`). Never point `brew bundle cleanup` at one group file alone: the packages of the other groups and the local packages would count as drift, and `--force` would uninstall them.
+- **`recon` must stay read-only.** No `brew bundle install`, no `--force`, no `git restore`, no `ssh-keygen`, no file write. `brew bundle cleanup` without `--force` asks "proceed?" only when stdin and stdout are a terminal; in `recon` stdin is the Brewfile text and stdout is captured, so it only lists. Check 10 uses `git status` with `GIT_OPTIONAL_LOCKS=0`, not `git diff`: `git diff` can write `.git/index`.
+- **`recon` keeps two lists in step with `install.sh`:** `link_pairs` / `link_targets` (the `link_file` calls) and the files of `check_local` (`install_local_files`). A new link or local file goes into both scripts.
+- **`recon` prints no values.** Its lines name files, keys and labels, never an e-mail address or key material: its output goes to a terminal and can be pasted.
 - **Keg-only formulae need `link: true`** when their commands must be on PATH (`postgresql@18` for `psql`). Without it, `brew bundle install` unlinks them.
 - **The `dev` group can be off.** `install_docker_plugins` links a docker CLI plugin only when it is installed; `install_colima_resources` and `install_fnm_node` skip when their tool is missing. Colima uses `colima.cpu` / `colima.memory` from the machine file, else the repo defaults (8 CPU, 16 GB).
-- **`install.sh` and `lib/common.sh` run with `/bin/bash` 3.2.** No associative arrays, `mapfile`, `read -i` or `${x,,}`; under `set -u`, `"${a[@]}"` of an empty array fails. Use newline or space lists. The questions read stdin, so a loop over a list inside `machine_setup` reads that list from fd 3.
-- **`warn_repo_changes` only warns.** Tool installers append to `~/.zshrc` and the git config, which are symlinks into the repo; the installer lists uncommitted tracked changes at the end and changes nothing.
+- **`install.sh`, `recon` and `lib/common.sh` run with `/bin/bash` 3.2.** No associative arrays, `mapfile`, `read -i` or `${x,,}`; under `set -u`, `"${a[@]}"` of an empty array fails. Use newline or space lists. The questions read stdin, so a loop over a list inside `machine_setup` reads that list from fd 3.
+- **Tracked-file changes are only reported.** Tool installers append to `~/.zshrc` and the git config, which are symlinks into the repo; `recon` check 10 lists uncommitted tracked changes and changes nothing.
 
 ### Conventions
 
