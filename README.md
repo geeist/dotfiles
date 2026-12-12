@@ -25,8 +25,8 @@ On the first run, `install.sh` asks some questions: the [package groups](#packag
 ## Check this Mac: recon
 
 ```sh
-./recon          # all 12 checks (about 7 seconds, because of brew)
-./recon --quick  # without the two Homebrew checks (milliseconds)
+./recon          # all 12 checks (about 8 seconds, because of brew)
+./recon --quick  # without the two Homebrew checks (less than 1 second)
 ```
 
 `recon` compares this Mac with the repo and the machine file. It only reads: it changes no file and installs nothing. For each difference, it prints one line with the area, the difference and a fix hint. The last line is a summary.

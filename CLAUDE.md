@@ -9,7 +9,7 @@ Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no bui
 ## Common commands
 
 - Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. On the first run it asks for the package groups and git identities and writes `~/.config/dotfiles/machine.conf`. At the end it runs `./recon`. It returns 0 also when `recon` finds differences.
-- Compare this Mac with the repo and the machine file: `./recon` (read-only; about 7 s) or `./recon --quick` (skips the two `brew bundle` checks; milliseconds). One line per difference with a fix hint, then a summary line. Exit 0 in sync, 1 differences, 2 usage error, 3 `recon` itself failed.
+- Compare this Mac with the repo and the machine file: `./recon` (read-only; about 8 s) or `./recon --quick` (skips the two `brew bundle` checks; less than 1 s). One line per difference with a fix hint, then a summary line. Exit 0 in sync, 1 differences, 2 usage error, 3 `recon` itself failed.
 - Ask the machine questions again: `./install.sh --setup` — the current values are the defaults; the old file is kept as `machine.conf.bak.<epoch>`. Needs a terminal.
 - Apply Brewfile removals: `./install.sh --cleanup` — runs `brew bundle cleanup --force`, uninstalling any brew/cask that is in no Brewfile of this Mac.
 - Run only the git step (no Homebrew, nothing else changes), from the repo folder: `/bin/bash -c 'source ./install.sh; install_git_config; install_git_identities'`. Use `;`, not `&&`: in an `&&` list, `set -e` does not stop at an error.
