@@ -8,14 +8,15 @@ Personal macOS dotfiles for zsh, Ghostty terminal, and Homebrew. There is no bui
 
 ## Common commands
 
-- Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. Reports Brewfile drift (packages installed but listed in neither `homebrew/Brewfile` nor `~/.config/homebrew/Brewfile.local`) without removing anything.
-- Apply Brewfile removals: `./install.sh --cleanup` — runs `brew bundle cleanup --force`, uninstalling any brew/cask that is in neither Brewfile.
+- Install (or sync) everything: `./install.sh` — runnable from any cwd; idempotent, safe to re-run. On the first run it asks for the package groups and git identities and writes `~/.config/dotfiles/machine.conf`. Reports Brewfile drift (packages installed but in no Brewfile of this Mac: `core`, the selected groups, `~/.config/homebrew/Brewfile.local`) without removing anything.
+- Ask the machine questions again: `./install.sh --setup` — the current values are the defaults; the old file is kept as `machine.conf.bak.<epoch>`. Needs a terminal.
+- Apply Brewfile removals: `./install.sh --cleanup` — runs `brew bundle cleanup --force`, uninstalling any brew/cask that is in no Brewfile of this Mac.
 - Reload shell after editing `zsh/.zshrc`: `reload` (alias for `source ~/.zshrc`).
-- Add a Homebrew package: edit `homebrew/Brewfile`, then `brew bundle --file homebrew/Brewfile`.
+- Add a Homebrew package: add it to the right `homebrew/<group>.Brewfile`, then `./install.sh`.
 
 ## Architecture
 
-`install.sh` is the orchestrator. After a `preflight` (macOS + `brew` checks) it runs: `install_local_files` → `brew_sync` (`brew bundle` on the repo Brewfile, then on `Brewfile.local`, then the drift report) → `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins` → `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_signing` → `install_ghostty_config` → `warn_repo_changes`. The local-layer stubs come first, so `~/.gitconfig` exists before any tool runs `git config --global`. Plugins (and the fnm-managed Node LTS) land before `.zshrc` so a shell opened mid-install never references missing plugins or runtimes.
+`install.sh` is the orchestrator. It sources `lib/common.sh`: the `print_*` helpers, the machine file reads (`machine_get`, `machine_groups`, `machine_identities`, ...) and `brewfiles`. The lib has no side effects, so other scripts can source it too. After a `preflight` (macOS + `git` checks) `install.sh` runs: `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `require_brew` (prints the Homebrew install command and stops when `brew` is missing) → `install_local_files` → `brew_sync` (one `brew bundle install --file=-` on the `brewfiles` text, then the drift report) → `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins` → `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_signing` → `install_ghostty_config` → `warn_repo_changes`. The local-layer stubs come first, so `~/.gitconfig` exists before any tool runs `git config --global`. Plugins (and the fnm-managed Node LTS) land before `.zshrc` so a shell opened mid-install never references missing plugins or runtimes.
 
 Configs are **symlinked**, not copied — the repo is the source of truth. Editing `zsh/.zshrc` (or any other tracked config) takes effect in new shells immediately, no re-install needed:
 
@@ -27,6 +28,8 @@ Configs are **symlinked**, not copied — the repo is the source of truth. Editi
 - Oh My Zsh plugins (`zsh-autosuggestions`, `zsh-syntax-highlighting`, `zsh-completions`) are `git clone`d into `$ZSH_CUSTOM/plugins/` and `git pull --ff-only` on re-run.
 
 **Untracked, generated** (kept out of the repo because they contain identity or per-machine secrets):
+
+- `~/.config/dotfiles/machine.conf` — the machine file (git-config format), written by `machine_setup` from the answers. Keys: `packages.group`, `git.default`, `git.sign`, `identity.<label>.{name,email,signingKey,sshKey,folder}`, optional `colima.cpu` / `colima.memory`. `local/machine.conf.example` shows all of them. Without a terminal and without this file, `install.sh` stops and points to the example. The `identity` keys do not drive the git files yet: `install_git_config` and `install_git_signing` still work as described below.
 
 - `~/.config/git/identity` — default identity + signing setup. Stub written by `install_git_config` on first run; user fills in real `name`, `email`, optionally toggles `commit.gpgsign`. Re-running install **never** clobbers an edited file.
 - `~/.config/git/identity.personal` — personal email override, loaded for `~/Developer/personal/` and `~/Developer/dotfiles/` via `includeIf` in `git/config`.
@@ -40,17 +43,20 @@ The `link_file` helper handles the symlink lifecycle: if the target already poin
 
 ### Non-obvious wiring
 
-- **`.zshrc` expects the Ghostty CLI on PATH at `/Applications/Ghostty.app/Contents/MacOS`** and adds it explicitly. The Brewfile installs Ghostty via `cask`, so this path assumes the cask install location.
+- **`.zshrc` expects the Ghostty CLI on PATH at `/Applications/Ghostty.app/Contents/MacOS`** and adds it explicitly. The `core` group installs Ghostty via `cask`, so this path assumes the cask install location.
 - **Plugin order in `.zshrc` matters.** `zsh-syntax-highlighting` must be loaded last among the zsh-users plugins (Oh My Zsh convention); preserve the existing ordering when adding plugins.
 - **Two TERM/COLORTERM exports exist** in `.zshrc` (Ghostty integration block and the env-vars block). They are redundant but harmless — don't "fix" by removing one without checking both blocks.
 - **Local overrides:** machine-specific, private or experimental items belong in the local layer, never in the repo. Each tool has one untracked file that loads after the repo config, so it wins: `.zshrc` sources `~/.zshrc.local` and `~/.zshrc.work` at the end if present; git reads `~/.gitconfig` natively after `~/.config/git/config`; `ghostty/config` ends with `config-file = ?~/.config/ghostty/config.local`; `install.sh` installs from `~/.config/homebrew/Brewfile.local`. `.gitignore` ignores `*.local` and `*.bak.*` as a guard.
 - **`~/.gitconfig` must exist.** When it exists, `git config --global` writes into it; without it, git writes into `~/.config/git/config`, which is the tracked `git/config`.
 - **Ghostty's `config-file` uses `~`, not a relative path.** A relative path resolves next to the file that contains the line (the `~/.config/ghostty/config` symlink, in Ghostty 1.4); the `~` form does not depend on how Ghostty resolves the symlink.
-- **Drift and `--cleanup` read both Brewfiles via stdin** (`brewfiles | brew bundle cleanup --file=-`). Never point `brew bundle cleanup` at `homebrew/Brewfile` alone: local packages would count as drift, and `--force` would uninstall them.
+- **Install, drift and `--cleanup` read the same `brewfiles` text via stdin** (`core`, the groups in the machine file, then `Brewfile.local`; `brewfiles | brew bundle ... --file=-`). Never point `brew bundle cleanup` at one group file alone: the packages of the other groups and the local packages would count as drift, and `--force` would uninstall them.
+- **Keg-only formulae need `link: true`** when their commands must be on PATH (`postgresql@18` for `psql`). Without it, `brew bundle install` unlinks them.
+- **The `dev` group can be off.** `install_docker_plugins` links a docker CLI plugin only when it is installed; `install_colima_resources` and `install_fnm_node` skip when their tool is missing. Colima uses `colima.cpu` / `colima.memory` from the machine file, else the repo defaults (8 CPU, 16 GB).
+- **`install.sh` and `lib/common.sh` run with `/bin/bash` 3.2.** No associative arrays, `mapfile`, `read -i` or `${x,,}`; under `set -u`, `"${a[@]}"` of an empty array fails. Use newline or space lists. The questions read stdin, so a loop over a list inside `machine_setup` reads that list from fd 3.
 - **`warn_repo_changes` only warns.** Tool installers append to `~/.zshrc` and the git config, which are symlinks into the repo; the installer lists uncommitted tracked changes at the end and changes nothing.
 
 ### Conventions
 
-- Shell scripts use `set -euo pipefail` and the colored `print_status` / `print_success` / `print_warning` / `print_error` helpers in `install.sh`. Reuse them rather than raw `echo` when extending the installer.
-- The Brewfile is grouped by comment headers (`# programming languages`, `# tooling`, `# apps`, `# fonts`). Keep new entries in the right section.
-- Local-layer templates in `local/` must contain no real names, e-mail addresses, IDs or `/Users/<name>` paths. A new tool's local file gets a `local/<name>.example` template and a `copy_if_missing` line in `install_local_files`.
+- Shell scripts use `set -euo pipefail` and the colored `print_status` / `print_success` / `print_warning` / `print_error` helpers in `lib/common.sh`. Reuse them rather than raw `echo` when extending the installer.
+- Each `homebrew/<group>.Brewfile` starts with a one-line description (`machine_setup` shows it), then the `tap` lines of that group, then sections by comment headers (`# programming languages`, `# tooling`, `# apps`, `# fonts`). Keep new entries in the right group and section. Align the comment column with spaces, not tabs.
+- Local-layer templates in `local/` (and `local/machine.conf.example`) must contain no real names, e-mail addresses, IDs or `/Users/<name>` paths. A new tool's local file gets a `local/<name>.example` template and a `copy_if_missing` line in `install_local_files`.
