@@ -446,6 +446,14 @@ install_starship_config() {
   link_file "$SCRIPT_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
 }
 
+# Only config.json, with the settings that are different from the Ardia
+# defaults: ~/.config/ardia also holds files that Ardia writes itself (the CLI
+# in plugins/, the schemas). Ardia reads the file and never writes it.
+install_ardia_config() {
+  print_status "Installing Ardia configuration..."
+  link_file "$SCRIPT_DIR/ardia/config.json" "$HOME/.config/ardia/config.json"
+}
+
 # The macOS settings of macos/defaults.sh, only with macos.defaults = true.
 install_macos_defaults() {
   if [ "$(machine_get_bool macos.defaults false)" != true ]; then
@@ -790,6 +798,7 @@ main() {
   install_zed_config
   install_atuin_config
   install_starship_config
+  install_ardia_config
   install_macos_defaults
 
   print_success "All dotfiles installed successfully!"

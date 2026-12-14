@@ -1,6 +1,6 @@
 # dotfiles
 
-macOS dotfiles for zsh, [Rex](https://www.superlogical.com/rex), git and [Homebrew](https://brew.sh), with settings for Zed, Atuin, Starship and macOS. `./install.sh` sets up a Mac. `./recon` shows where a Mac differs from the repo.
+macOS dotfiles for zsh, [Rex](https://www.superlogical.com/rex), git and [Homebrew](https://brew.sh), with settings for Zed, [Ardia](https://ardia.dev), Atuin, Starship and macOS. `./install.sh` sets up a Mac. `./recon` shows where a Mac differs from the repo.
 
 The configs are links into the repo, so the repo is the source of truth. Each Mac keeps its git identities and package groups in a machine file outside the repo. You can fork the repo without sharing those details.
 
@@ -88,6 +88,7 @@ The repo has no names, e-mail addresses or keys: these are in the machine file. 
 | Terminal | `rex/init.lua` | Rex key bindings. It has none yet. Rex keeps the theme and the font in its Settings window, not in the repo. |
 | Prompt | `starship/starship.toml` | It has only `command_timeout`. Add your Starship modules. |
 | Editor | `zed/settings.json` | Zed has no include file, so the whole file is shared. Keep private values out. |
+| Browser | `ardia/config.json` | Only the Ardia settings that differ from the defaults. `ardia config list` shows all settings. |
 | History | `atuin/config.toml` | Only the keys that differ from the Atuin defaults. |
 | git | `git/config` | `core.editor = vim`, the fetch, pull and push settings, the aliases. |
 | macOS | `macos/defaults.sh` | These are the values of the author. Put in your values, or answer no to the question. |
@@ -152,6 +153,7 @@ Put PATH entries, exports, aliases and packages for one Mac only into the [local
 | `zed/settings.json` | `~/.config/zed/settings.json` |
 | `atuin/config.toml` | `~/.config/atuin/config.toml` |
 | `starship/starship.toml` | `~/.config/starship.toml` |
+| `ardia/config.json` | `~/.config/ardia/config.json` |
 | `git/config` | `~/.config/git/config` |
 | `git/ignore` | `~/.config/git/ignore` |
 
@@ -188,7 +190,7 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 | `dev` | Go, Rust, Python, Node (fnm, Bun, pnpm), Task, Docker with Colima, gh, glab, pre-commit, golangci-lint, ShellCheck |
 | `cloud` | AWS CLI with the SSM plugin, Kubernetes, Flux, OpenTofu, Terraform, Terragrunt |
 | `ai` | Claude Code, Codex, Antigravity, Open Code Review |
-| `apps` | Brave, Amethyst, Zed, superwhisper |
+| `apps` | Ardia, Amethyst, Zed, superwhisper |
 
 - `install.sh`, `./recon` and `--cleanup` read one text: `core`, the selected groups, then `~/.config/homebrew/Brewfile.local`. So a package of a selected group or of the local file never counts as extra, and `--cleanup` never removes it. A selected group without a Brewfile stops `install.sh`, and `./recon` then skips its Homebrew checks.
 - The local Brewfile only adds packages. It cannot remove a package of a group.
@@ -283,6 +285,7 @@ When all is correct, the only line is `recon: in sync (13 checks)`.
 
 ## Upgrade notes
 
+- Ardia replaced Brave in the `apps` group. `./install.sh` installs Ardia and links `~/.config/ardia/config.json`. To keep Brave, add `cask "brave-browser"` to `~/.config/homebrew/Brewfile.local`. Else `--cleanup` removes it.
 - Rex replaced Ghostty. Delete the old link `~/.config/ghostty/config`. It points to a deleted file. No group includes the `ghostty` cask now, so `--cleanup` removes it unless `~/.config/homebrew/Brewfile.local` lists it.
 - These packages left the shared groups. To keep one, copy its line into `~/.config/homebrew/Brewfile.local`, with the tap line and the options. `./install.sh --cleanup` shows the packages that it removes and asks first.
 
@@ -322,6 +325,7 @@ When all is correct, the only line is `recon: in sync (13 checks)`.
 ├── zed/settings.json       # Zed settings (the whole file)
 ├── atuin/config.toml       # Atuin: only the keys that differ from the defaults
 ├── starship/starship.toml  # Starship: the default prompt with a longer command_timeout
+├── ardia/config.json       # Ardia: only the settings that differ from the defaults
 ├── macos/defaults.sh       # macOS settings (Finder, Dock, keyboard, trackpad)
 ├── git/
 │   ├── config              # generic git config; includes ~/.config/git/identity

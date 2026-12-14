@@ -1,7 +1,7 @@
-# Desktop apps: Brave, Amethyst, Zed, superwhisper.
+# Desktop apps: Ardia, Amethyst, Zed, superwhisper.
 
 # apps
-cask "brave-browser"
+cask "ardia"
 cask "amethyst"
 cask "zed"
 cask "superwhisper"

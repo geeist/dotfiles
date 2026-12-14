@@ -1,6 +1,6 @@
 # AGENTS.md
 
-macOS dotfiles (zsh, Rex, git, Homebrew, Zed, Atuin, Starship, macOS settings) that other people can fork. `install.sh` sets up a Mac from the repo and a local machine file; `recon` reports where the Mac differs. `README.md` is the guide for people and holds the reference tables (machine file keys, package groups, local files, recon checks). This file holds what you need to change the repo safely.
+macOS dotfiles (zsh, Rex, git, Homebrew, Zed, Ardia, Atuin, Starship, macOS settings) that other people can fork. `install.sh` sets up a Mac from the repo and a local machine file; `recon` reports where the Mac differs. `README.md` is the guide for people and holds the reference tables (machine file keys, package groups, local files, recon checks). This file holds what you need to change the repo safely.
 
 ## Commands
 
@@ -19,7 +19,7 @@ There is no build, no test suite and no CI. After a change, `./recon` shows its 
 1. `preflight` (macOS, git) → `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `machine_check` (a problem of the machine file stops the install) → `require_brew` (no `brew`: print the Homebrew install command and stop).
 2. `install_local_files` → `brew_sync` (then `brew_cleanup` with `--cleanup`).
 3. `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins`.
-4. `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_identities` → `install_rex_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config`.
+4. `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_identities` → `install_rex_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config` → `install_ardia_config`.
 5. `install_macos_defaults` (only with `macos.defaults = true`) → `run_recon`.
 
 Why this order:
@@ -39,7 +39,7 @@ Why this order:
 - `macos/defaults.sh`: the one list of macOS settings (`macos_settings`), `macos_setting_matches`, and `macos_apply` (only when executed). recon sources it.
 - `homebrew/<group>.Brewfile`: one package group per file. `core` is on every Mac; the machine file selects the others.
 - `local/*.example`: templates for the local layer, and `local/machine.conf.example` with all machine file keys.
-- `zsh/`, `rex/`, `git/`, `zed/`, `atuin/`, `starship/`: configs that `install.sh` links into `$HOME`. The repo is the source of truth: an edit is live in the next shell.
+- `zsh/`, `rex/`, `git/`, `zed/`, `ardia/`, `atuin/`, `starship/`: configs that `install.sh` links into `$HOME`. The repo is the source of truth: an edit is live in the next shell.
 
 ## Files outside the repo
 
@@ -108,6 +108,7 @@ Machine-specific, private and generated files stay outside the repo:
 - **Rex's `require` looks beside `~/.config/rex/init.lua`,** the link, not the repo file. So `require("local")` finds `~/.config/rex/local.lua`. `init.lua` ignores only the "module local not found" error, so an error in `local.lua` is still reported. The local block stays last: an error in `local.lua` stops the lines after it.
 - **Rex keeps its theme, font and window settings in its Settings window** (defaults domain `com.superlogical.rex`), not in `init.lua`. Only `init.lua` is linked: `~/.config/rex` also holds files that Rex writes itself.
 - **Zed has no include file,** so all of `zed/settings.json` is shared. Keep private and machine-specific values (paths with a user name, accounts, keys, internal URLs) out of it.
+- **`ardia/config.json` has only the Ardia settings that differ from the defaults.** Ardia reads the file at launch and when it changes, and never writes it. Only this file is linked: `~/.config/ardia` also holds files that Ardia writes itself (the CLI in `plugins/`, the schemas). `ardia call settings.get` and `ardia call settings.schema` give the current values and the defaults. Settings that grant control or send data (`cliControl`, custom search URLs, page engines) cannot go into the file. `ardia config check` checks the file.
 - **Atuin and Starship files have only the keys that differ from the defaults.** The Atuin history, key and session files (`~/.local/share/atuin`) never go into the repo.
 - **`macos/defaults.sh` lists only keys that were set** on the Mac where the list was made, at their values. A key that is not set uses the macOS default, and a write would change the Mac. The format has no `-currentHost` keys. `defaults read` prints a bool as 1 or 0, and floats compare as numbers (`macos_setting_matches`).
 - **Tool installers can change tracked files.** Some installers append lines to `~/.zshrc`, which is a link into the repo. recon check 10 reports uncommitted tracked changes and changes nothing. Look at the change with `git diff HEAD -- <file>` first: it can also hold your own edits. Move the tool lines into the local layer, then remove them from the repo file.

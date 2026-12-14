@@ -1,0 +1,17 @@
+{
+  "$schema": "./config.schema.json",
+  "theme": null,
+  "settings": {
+    "searchEngine": "brave",
+    "autoHideTabs": true,
+    "tabSwitcherOrder": "inOrder",
+    "tabSwitcherView": "none",
+    "extendWebsiteColor": false,
+    "peekModifier": "alt",
+    "peekLinksToOtherSites": false,
+    "newTabLinksOpenIn": "tab",
+    "bookmarksBar": "newTab",
+    "addressBar": "sidebar",
+    "openLinksInLittleArdia": false
+  }
+}
