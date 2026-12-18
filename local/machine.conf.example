@@ -55,8 +55,8 @@
 [macos]
 	defaults = false
 
-# Optional: Colima resources (CPU count, memory in GB). Without these keys,
+# Optional: Kiri resources (CPU count, memory in GB). Without these keys,
 # install.sh uses the repo defaults below. install.sh asks no question for them.
-# [colima]
+# [kiri]
 # 	cpu = 8
 # 	memory = 16

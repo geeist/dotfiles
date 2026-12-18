@@ -39,7 +39,8 @@ On a new Mac, do these steps in this order, in one terminal window. On a Mac tha
    git remote set-url origin git@github.com:<you>/dotfiles.git
    ```
 
-6. Open Rex (the `core` group installs it) or a new terminal window. Then run `./recon` in the repo folder. It shows what is still different.
+6. With the `dev` group, open Kiri once. It sets up its `kiri` docker context and its commands in `~/.kiri/bin`. If Kiri adds lines to `~/.zshrc`, run `~/.kiri/bin/kiri setup --no-profiles`. This command removes the lines. `~/.zshrc` is a link into the repo, and `zsh/.zshrc` adds `~/.kiri/bin` itself.
+7. Open Rex (the `core` group installs it) or a new terminal window. Then run `./recon` in the repo folder. It shows what is still different.
 
 ## Quick start
 
@@ -83,8 +84,8 @@ The repo has no names, e-mail addresses or keys: these are in the machine file. 
 | Topic | File | What to change |
 | --- | --- | --- |
 | Packages | `homebrew/<group>.Brewfile` | Remove what you do not use. A new file is a new group. |
-| Shell | `zsh/.zshrc` | Oh My Zsh plugins, the Go, Rust, Bun and fnm paths, the Colima `DOCKER_HOST` (only when Colima is installed and `DOCKER_HOST` is not set). |
-| Aliases | `zsh/aliases.sh` | Docker, Colima and kubectl shortcuts, and `developer` (`cd ~/Developer`). Keep what you use. |
+| Shell | `zsh/.zshrc` | Oh My Zsh plugins, the Go, Rust, Bun, fnm and Kiri paths, the Kiri `DOCKER_HOST` (only when Kiri is set up and `DOCKER_HOST` is not set). |
+| Aliases | `zsh/aliases.sh` | Docker, Kiri and kubectl shortcuts, and `developer` (`cd ~/Developer`). Keep what you use. |
 | Terminal | `rex/init.lua` | Rex key bindings. It has none yet. Rex keeps the theme and the font in its Settings window, not in the repo. |
 | Prompt | `starship/starship.toml` | It has only `command_timeout`. Add your Starship modules. |
 | Editor | `zed/settings.json` | Zed has no include file, so the whole file is shared. Keep private values out. |
@@ -127,7 +128,7 @@ Put PATH entries, exports, aliases and packages for one Mac only into the [local
 ./install.sh --help
 ```
 
-- **`--setup`** needs a terminal. It uses current values as defaults and saves the old file as `machine.conf.bak.<epoch>`. It rebuilds `packages.*`, `git.*`, `identity.*` and `macos.defaults`. Other keys such as `colima.cpu` carry over.
+- **`--setup`** needs a terminal. It uses current values as defaults and saves the old file as `machine.conf.bak.<epoch>`. It rebuilds `packages.*`, `git.*`, `identity.*` and `macos.defaults`. Other keys such as `kiri.cpu` carry over.
 - **`--cleanup`** runs after `brew bundle install`, with the same [package list](#package-groups). It shows each installed package that is in no Brewfile of this Mac, then asks before it removes them. Without a terminal, it removes nothing.
 - **Machine file check.** A problem in the machine file stops `install.sh` before Homebrew runs. Examples: a package group without a Brewfile, a key path that does not start with `~/` or `/`.
 - **Exit codes.** A completed install returns 0 even if `./recon` finds differences or fails. Both produce a warning. A nonzero exit means the installer stopped early.
@@ -137,7 +138,7 @@ Put PATH entries, exports, aliases and packages for one Mac only into the [local
 1. It asks the machine questions: on the first run, or with `--setup`. Then it checks the machine file.
 2. It makes the missing [local files](#local-files) from the templates in `local/`.
 3. It installs the Homebrew packages in one `brew bundle install`.
-4. It links the Docker CLI plugins, configures Colima and installs the latest Node.js LTS with fnm. It skips missing tools. It starts Colima on first setup or to apply CPU or memory changes. If Colima is already running, it prints a restart command for those changes.
+4. It links the Docker CLI plugins, sets the Kiri CPU and memory in `~/.kiri/vm.json` and installs the latest Node.js LTS with fnm. It skips missing tools. Kiri applies new CPU and memory values at its next VM start. If Kiri runs with other values, `install.sh` prints the restart command, because a restart stops the running containers.
 5. It installs [Oh My Zsh](https://ohmyz.sh) and the plugins zsh-autosuggestions, zsh-syntax-highlighting and zsh-completions. Plugin updates use `git pull --ff-only`.
 6. It makes the [links](#links) and writes the [git identity files](#git-identities).
 7. It applies the [macOS settings](#macos-settings), only with `macos.defaults = true`.
@@ -174,7 +175,7 @@ The docker CLI plugins `docker-compose` and `docker-buildx` are linked into `~/.
 | `identity.<label>.sshKey` | Optional private key for push and fetch (`core.sshCommand`). Default: the `sshKey` of the default identity, else the normal SSH setup. |
 | `identity.<label>.folder` | One line for each folder that uses this identity. Required for each identity that is not the default. The default identity has no folder. |
 | `macos.defaults` | Apply the macOS settings, and let `./recon` check them. Default `false`. |
-| `colima.cpu`, `colima.memory` | Optional Colima resources (memory in GB). Default 8 CPU and 16 GB. No setup question. |
+| `kiri.cpu`, `kiri.memory` | Optional Kiri resources (memory in GB). Default 8 CPU and 16 GB. No setup question. |
 
 - **Edit the file** with an editor or `git config -f ~/.config/dotfiles/machine.conf <key> <value>`. To append another `packages.group` or `identity.<label>.folder`, put `--add` before `<key>`. Then run `./install.sh`.
 - **Key paths** start with `~/` or `/`. Keep the keys outside the repo folder: `install.sh` stops on a key path in the repo.
@@ -187,7 +188,7 @@ Each `homebrew/<group>.Brewfile` is one group. Every Mac gets `core`. The machin
 | Group | Contents |
 | --- | --- |
 | `core` | Shell tools (eza, bat, fd, ripgrep, fzf, jq, yq, tree, wget, curl, Starship, Atuin, GnuPG), Rex, JetBrains Mono fonts |
-| `dev` | Go, Rust, Python, Node (fnm, Bun, pnpm), Task, Docker with Colima, gh, glab, pre-commit, golangci-lint, ShellCheck |
+| `dev` | Go, Rust, Python, Node (fnm, Bun, pnpm), Task, Docker with Kiri, gh, glab, pre-commit, golangci-lint, ShellCheck |
 | `cloud` | AWS CLI with the SSM plugin, Kubernetes, Flux, OpenTofu, Terraform, Terragrunt |
 | `ai` | Claude Code, Codex, Antigravity, Open Code Review |
 | `apps` | Ardia, Amethyst, Zed, superwhisper |
@@ -285,6 +286,7 @@ When all is correct, the only line is `recon: in sync (13 checks)`.
 
 ## Upgrade notes
 
+- Kiri replaced Colima in the `dev` group. `./install.sh` installs the Kiri app. Open it once, see [New Mac](#new-mac), step 6. The machine file keys `colima.cpu` and `colima.memory` are now `kiri.cpu` and `kiri.memory`. To remove Colima, run `colima delete` for each profile, then `./install.sh --cleanup` (it removes `colima` and `lima`). Then delete `~/.colima`.
 - Ardia replaced Brave in the `apps` group. `./install.sh` installs Ardia and links `~/.config/ardia/config.json`. To keep Brave, add `cask "brave-browser"` to `~/.config/homebrew/Brewfile.local`. Else `--cleanup` removes it.
 - Rex replaced Ghostty. Delete the old link `~/.config/ghostty/config`. It points to a deleted file. No group includes the `ghostty` cask now, so `--cleanup` removes it unless `~/.config/homebrew/Brewfile.local` lists it.
 - These packages left the shared groups. To keep one, copy its line into `~/.config/homebrew/Brewfile.local`, with the tap line and the options. `./install.sh --cleanup` shows the packages that it removes and asks first.

@@ -5,7 +5,7 @@ macOS dotfiles (zsh, Rex, git, Homebrew, Zed, Ardia, Atuin, Starship, macOS sett
 ## Commands
 
 - `./recon`: read-only compare of this Mac with the repo and the machine file, about 8 s. `./recon --quick` skips the two `brew bundle` checks (less than 1 s). Run it at any time. Exit 0 in sync, 1 differences, 2 usage error, 3 a check could not complete or recon failed.
-- `./install.sh`: sets up or syncs this Mac, from any cwd, safe to run again. It installs packages, replaces files with links, and can run `ssh-keygen` and `colima start`. Run it only when the user asks.
+- `./install.sh`: sets up or syncs this Mac, from any cwd, safe to run again. It installs packages, replaces files with links, and can run `ssh-keygen` and write `~/.kiri/vm.json`. Run it only when the user asks.
 - `./install.sh --setup`: asks the machine questions again (needs a terminal). `./install.sh --cleanup`: shows each Homebrew package that is in no Brewfile of this Mac, and uninstalls them after a yes (needs a terminal).
 - Only the git step, from the repo folder: `/bin/bash -c 'source ./install.sh; install_git_config; install_git_identities'`. Use `;`, not `&&`: in an `&&` list, `set -e` does not stop at an error.
 - `macos/defaults.sh`: writes the macOS settings, whatever `macos.defaults` says.
@@ -18,7 +18,7 @@ There is no build, no test suite and no CI. After a change, `./recon` shows its 
 
 1. `preflight` (macOS, git) → `machine_setup` (the questions; only when the machine file is missing, or with `--setup`) → `machine_check` (a problem of the machine file stops the install) → `require_brew` (no `brew`: print the Homebrew install command and stop).
 2. `install_local_files` → `brew_sync` (then `brew_cleanup` with `--cleanup`).
-3. `install_docker_plugins` → `install_colima_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins`.
+3. `install_docker_plugins` → `install_kiri_resources` → `install_fnm_node` → `install_oh_my_zsh` → `install_zsh_plugins`.
 4. `install_zsh_config` → `install_aliases` → `install_git_config` → `install_git_identities` → `install_rex_config` → `install_zed_config` → `install_atuin_config` → `install_starship_config` → `install_ardia_config`.
 5. `install_macos_defaults` (only with `macos.defaults = true`) → `run_recon`.
 
@@ -45,7 +45,7 @@ Why this order:
 
 Machine-specific, private and generated files stay outside the repo:
 
-- **Machine file** `~/.config/dotfiles/machine.conf` (git-config format): package groups, git identities, `macos.defaults`, optional `colima.cpu` / `colima.memory`. `machine_setup` writes it. Without the file and without a terminal, `install.sh` stops and points to the example.
+- **Machine file** `~/.config/dotfiles/machine.conf` (git-config format): package groups, git identities, `macos.defaults`, optional `kiri.cpu` / `kiri.memory`. `machine_setup` writes it. Without the file and without a terminal, `install.sh` stops and points to the example.
 - **Generated git files**, written by `install_git_identities` from the identity keys. Line 1 is `GENERATED_LINE`.
   - `~/.config/git/identity`: the `[user]` block of `git.default`, the SSH signing block when `git.sign` is true, `core.sshCommand` when the default identity has an `sshKey`, then one `includeIf "gitdir:<folder>"` rule for each folder of each other identity. `git/config` includes this file.
   - `~/.config/git/identity.<label>`, one for each other identity: all values that it uses, also the ones that it takes from the default identity (name, signing key, `sshKey`). So no value of the default identity stays active in its folders. When no identity of the two has an `sshKey`, but another identity has one, the file sets `sshCommand = ssh`.
@@ -81,9 +81,9 @@ Machine-specific, private and generated files stay outside the repo:
 ### Homebrew
 
 - **One text for install, recon and `--cleanup`.** `brewfiles` prints `core`, the groups of the machine file, then `Brewfile.local`; `brew bundle ... --file=-` reads it from stdin. Point `brew bundle cleanup` only at this full text: with one group file alone, `--force` uninstalls the packages of the other groups.
-- **Tap trust:** Homebrew loads a formula of a third-party tap only when it is trusted. Put the trust on the `tap` line, for the formula only: `tap "oven-sh/bun", trusted: { formula: "bun" }`. `--cleanup` sets the trust store to the `trusted:` entries of the text and removes all other trust.
+- **Tap trust:** Homebrew loads a formula of a third-party tap only when it is trusted. Put the trust on the `tap` line, for the formula or cask only: `tap "oven-sh/bun", trusted: { formula: "bun" }`, `tap "libracoder/kiri", trusted: { cask: "kiri" }`. `--cleanup` sets the trust store to the `trusted:` entries of the text and removes all other trust.
 - **Keg-only formulae need `link: true`** when their commands must be on PATH (for example `postgresql@18`, for `psql`). Without it, `brew bundle install` unlinks them.
-- **The `dev` group can be off.** `install_docker_plugins` links only the installed docker CLI plugins. `install_colima_resources` and `install_fnm_node` skip when their tool is missing. `zsh/.zshrc` sets `DOCKER_HOST` only when `colima` is installed and `DOCKER_HOST` is not set.
+- **The `dev` group can be off.** `install_docker_plugins` links only the installed docker CLI plugins. `install_kiri_resources` and `install_fnm_node` skip when their tool is missing. `zsh/.zshrc` adds `~/.kiri/bin` to PATH and sets `DOCKER_HOST` only when `~/.kiri/bin` exists, and it keeps a `DOCKER_HOST` that is set.
 - **`--cleanup` asks first.** `brew_cleanup` shows the list from `brew bundle cleanup` (parsed by `brew_cleanup_list`, which recon check 12 also uses). It runs `--force` only after a yes on a terminal. Without a terminal, it removes nothing.
 
 ### recon
@@ -109,6 +109,7 @@ Machine-specific, private and generated files stay outside the repo:
 - **Rex keeps its theme, font and window settings in its Settings window** (defaults domain `com.superlogical.rex`), not in `init.lua`. Only `init.lua` is linked: `~/.config/rex` also holds files that Rex writes itself.
 - **Zed has no include file,** so all of `zed/settings.json` is shared. Keep private and machine-specific values (paths with a user name, accounts, keys, internal URLs) out of it.
 - **`ardia/config.json` has only the Ardia settings that differ from the defaults.** Ardia reads the file at launch and when it changes, and never writes it. Only this file is linked: `~/.config/ardia` also holds files that Ardia writes itself (the CLI in `plugins/`, the schemas). `ardia call settings.get` and `ardia call settings.schema` give the current values and the defaults. Settings that grant control or send data (`cliControl`, custom search URLs, page engines) cannot go into the file. `ardia config check` checks the file.
+- **Kiri writes its own files in `~/.kiri`.** The repo links none of them. `install_kiri_resources` changes only `cpus` and `memory_mib` in `~/.kiri/vm.json`, because the Kiri app writes the same file. Kiri reads it at the next VM start. A restart stops the running containers, so `install.sh` only prints `kiri engine restart`. `kiri setup` without `--no-profiles` adds PATH lines to `~/.zshrc`, which is a link into the repo: `zsh/.zshrc` adds `~/.kiri/bin` itself.
 - **Atuin and Starship files have only the keys that differ from the defaults.** The Atuin history, key and session files (`~/.local/share/atuin`) never go into the repo.
 - **`macos/defaults.sh` lists only keys that were set** on the Mac where the list was made, at their values. A key that is not set uses the macOS default, and a write would change the Mac. The format has no `-currentHost` keys. `defaults read` prints a bool as 1 or 0, and floats compare as numbers (`macos_setting_matches`).
 - **Tool installers can change tracked files.** Some installers append lines to `~/.zshrc`, which is a link into the repo. recon check 10 reports uncommitted tracked changes and changes nothing. Look at the change with `git diff HEAD -- <file>` first: it can also hold your own edits. Move the tool lines into the local layer, then remove them from the repo file.

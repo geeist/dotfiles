@@ -50,10 +50,10 @@ alias dcb='docker compose build'
 alias dcl='docker compose logs'
 alias dcr='docker compose restart'
 
-# Colima lifecycle
-alias cs='colima start'
-alias cstop='colima stop'
-alias cstat='colima status'
+# Kiri engine lifecycle (kiri engine restart applies new CPU and memory values)
+alias kistart='kiri engine start'
+alias kistop='kiri engine stop'
+alias kistat='kiri engine status'
 
 # Kubernetes shortcuts
 alias k='kubectl'

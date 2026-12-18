@@ -54,14 +54,13 @@ fi
 # User commands: some apps and tools put their commands here
 export PATH="$PATH:$HOME/.local/bin"
 
-# Colima docker socket (for tools that ignore docker contexts, e.g. testcontainers).
-# Only when Colima is installed and DOCKER_HOST is not set: a Mac without the dev
-# group, or with Docker Desktop, keeps its own Docker setup.
-if [[ -z ${DOCKER_HOST:-} ]] && command -v colima >/dev/null 2>&1; then
-  export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
-  # Path testcontainers bind-mounts into the Ryuk reaper container; Colima's host
-  # socket is not at /var/run/docker.sock, but Ryuk expects that path inside.
-  export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+# Kiri: the kiri command, and the Kiri docker socket for tools that ignore docker
+# contexts (e.g. testcontainers). Only when Kiri is set up (~/.kiri/bin exists).
+# A DOCKER_HOST that is set stays: a Mac with Docker Desktop keeps its own setup.
+# The PATH entry comes last, so the docker command of Homebrew still wins.
+if [[ -d $HOME/.kiri/bin ]]; then
+  export PATH="$PATH:$HOME/.kiri/bin"
+  [[ -n ${DOCKER_HOST:-} ]] || export DOCKER_HOST="unix://$HOME/.kiri/run/docker.sock"
 fi
 
 # Advanced docker functions

@@ -240,7 +240,7 @@ EOF
 }
 
 # machine_keep_other_keys: copies the keys that have no question (for example
-# colima.cpu) from the current machine file into the new file.
+# kiri.cpu) from the current machine file into the new file.
 machine_keep_other_keys() {
   [ -f "$MACHINE_CONF" ] || return 0
   local entry key value
@@ -592,37 +592,56 @@ install_docker_plugins() {
   done
 }
 
-# Repo defaults. The machine file can set colima.cpu and colima.memory (GB).
-COLIMA_CPU_DEFAULT=8
-COLIMA_MEMORY_DEFAULT=16
+# Repo defaults. The machine file can set kiri.cpu and kiri.memory (GB). The
+# memory is a ceiling: the Kiri VM takes memory only when its containers need it.
+KIRI_CPU_DEFAULT=8
+KIRI_MEMORY_DEFAULT=16
+KIRI_APP_BIN="/Applications/Kiri.app/Contents/MacOS/kiri"
 
-install_colima_resources() {
-  command -v colima >/dev/null 2>&1 || return 0
-  local cfg="$HOME/.colima/default/colima.yaml"
-  local cpu memory
-  cpu="$(machine_get colima.cpu "$COLIMA_CPU_DEFAULT")"
-  memory="$(machine_get colima.memory "$COLIMA_MEMORY_DEFAULT")"
-
-  if [ ! -f "$cfg" ]; then
-    print_status "Starting colima with ${cpu} CPU / ${memory}GB memory (first-time init)..."
-    colima start --cpu "$cpu" --memory "$memory"
+# Kiri reads cpus and memory_mib from ~/.kiri/vm.json at each VM start. The Kiri
+# app also writes this file (Settings > Resources), so change only these two keys.
+# A VM restart stops the running containers, so only print the restart command.
+install_kiri_resources() {
+  [ -x "$KIRI_APP_BIN" ] || return 0
+  if ! command -v jq >/dev/null 2>&1; then
+    print_warning "jq not found on PATH — skipping the Kiri resources"
     return
   fi
-
-  local cur_mem cur_cpu
-  cur_mem="$(awk '/^memory:/ {print $2}' "$cfg")"
-  cur_cpu="$(awk '/^cpu:/ {print $2}' "$cfg")"
-  if [ "$cur_mem" = "$memory" ] && [ "$cur_cpu" = "$cpu" ]; then
-    print_status "Colima configured for ${cpu} CPU / ${memory}GB memory"
+  local cfg="$HOME/.kiri/vm.json"
+  local cpu memory mib tmp running
+  cpu="$(machine_get kiri.cpu "$KIRI_CPU_DEFAULT")"
+  memory="$(machine_get kiri.memory "$KIRI_MEMORY_DEFAULT")"
+  case "$cpu" in '' | *[!0-9]*) cpu="" ;; esac
+  case "$memory" in '' | *[!0-9]*) memory="" ;; esac
+  if [ -z "$cpu" ] || [ -z "$memory" ]; then
+    print_warning "kiri.cpu and kiri.memory must be whole numbers — skipping the Kiri resources"
     return
   fi
+  mib=$((memory * 1024))
 
-  if colima status >/dev/null 2>&1; then
-    print_warning "Colima running with ${cur_cpu} CPU / ${cur_mem}GB — restart to apply ${cpu} CPU / ${memory}GB:"
-    print_warning "  colima stop && colima start --cpu $cpu --memory $memory"
+  if [ "$(jq -r '"\(.cpus) \(.memory_mib)"' "$cfg" 2>/dev/null || true)" = "$cpu $mib" ]; then
+    print_status "Kiri configured for ${cpu} CPU / ${memory}GB memory"
   else
-    print_status "Updating colima resources: ${cur_cpu} CPU / ${cur_mem}GB → ${cpu} CPU / ${memory}GB"
-    colima start --cpu "$cpu" --memory "$memory"
+    print_status "Setting the Kiri resources in $(tilde_path "$cfg"): ${cpu} CPU / ${memory}GB memory"
+    mkdir -p "$(dirname "$cfg")"
+    [ -f "$cfg" ] || printf '{}\n' >"$cfg"
+    tmp="$(mktemp "$cfg.XXXXXX")"
+    if jq --argjson cpus "$cpu" --argjson mib "$mib" '.cpus = $cpus | .memory_mib = $mib' "$cfg" >"$tmp"; then
+      chmod 644 "$tmp"
+      mv "$tmp" "$cfg"
+    else
+      rm -f "$tmp"
+      print_warning "$(tilde_path "$cfg") is not valid JSON — skipping the Kiri resources"
+      return
+    fi
+  fi
+
+  # The awake VM keeps its values until its next start.
+  running="$("$KIRI_APP_BIN" engine status --json 2>/dev/null |
+    jq -r 'select(.awake == true) | "\(.cpus) \(.memory_bytes / 1048576 | floor)"' 2>/dev/null || true)"
+  if [ -n "$running" ] && [ "$running" != "$cpu $mib" ]; then
+    print_warning "Kiri runs with ${running%% *} CPU / $((${running#* } / 1024))GB. It applies ${cpu} CPU / ${memory}GB at its next VM start."
+    print_warning "  To apply them now, run: kiri engine restart (this stops the running containers)"
   fi
 }
 
@@ -786,7 +805,7 @@ main() {
   brew_sync
 
   install_docker_plugins
-  install_colima_resources
+  install_kiri_resources
   install_fnm_node
   install_oh_my_zsh
   install_zsh_plugins
