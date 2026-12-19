@@ -286,7 +286,7 @@ When all is correct, the only line is `recon: in sync (13 checks)`.
 
 ## Upgrade notes
 
-- Kiri replaced Colima in the `dev` group. `./install.sh` installs the Kiri app. Open it once, see [New Mac](#new-mac), step 6. The machine file keys `colima.cpu` and `colima.memory` are now `kiri.cpu` and `kiri.memory`. To remove Colima, run `colima delete` for each profile, then `./install.sh --cleanup` (it removes `colima` and `lima`). Then delete `~/.colima`.
+- Kiri replaced Colima in the `dev` group. `./install.sh` installs the Kiri app. Open it once, see [New Mac](#new-mac), step 6. The machine file keys `colima.cpu` and `colima.memory` are now `kiri.cpu` and `kiri.memory`. To remove Colima, run `colima delete` for each profile, then `./install.sh --cleanup` (it removes `colima` and `lima`). Then delete `~/.colima`, and remove the `Include` line for `.colima/ssh_config` from `~/.ssh/config`. Colima added that line.
 - Ardia replaced Brave in the `apps` group. `./install.sh` installs Ardia and links `~/.config/ardia/config.json`. To keep Brave, add `cask "brave-browser"` to `~/.config/homebrew/Brewfile.local`. Else `--cleanup` removes it.
 - Rex replaced Ghostty. Delete the old link `~/.config/ghostty/config`. It points to a deleted file. No group includes the `ghostty` cask now, so `--cleanup` removes it unless `~/.config/homebrew/Brewfile.local` lists it.
 - These packages left the shared groups. To keep one, copy its line into `~/.config/homebrew/Brewfile.local`, with the tap line and the options. `./install.sh --cleanup` shows the packages that it removes and asks first.
